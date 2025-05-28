@@ -6,22 +6,23 @@
 //
 
 import SwiftUI
+import FirebaseCore
+import FirebaseDatabase
 
 @main
 struct PsyConnectIOSApp: App {
-    @StateObject private var authViewModel = AuthViewModel()
+    @StateObject private var authService = FirebaseAuthService()
+    
+    init() {
+        FirebaseApp.configure()
+    }
     
     var body: some Scene {
         WindowGroup {
-            if authViewModel.isAuthenticated {
-                // TODO: Add main app view here
-                Text("Main App View")
-                    .onAppear {
-                        // TODO: Check token validity
-                    }
+            if authService.isAuthenticated {
+                MainView()
             } else {
-                AuthView()
-                    .environmentObject(authViewModel)
+                LoginView()
             }
         }
     }

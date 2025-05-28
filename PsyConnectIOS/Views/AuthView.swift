@@ -8,6 +8,11 @@ struct AuthView: View {
     @State private var isLogin = true
     @State private var selectedRole: User.UserRole = .patient
     @State private var showForgotPassword = false
+    @FocusState private var focusedField: Field?
+    
+    enum Field {
+        case name, email, password
+    }
     
     var body: some View {
         NavigationView {
@@ -20,22 +25,24 @@ struct AuthView: View {
                         .frame(width: 340, height: 130)
                         .padding(.bottom, 8)
                 }
-                VStack(spacing: 16) {
+                VStack(spacing: 20) {
                     if !isLogin {
-                        TextField("Nome", text: $name)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                        CustomTextField(text: $name, placeholder: "Nome", icon: "person.fill")
+                            .focused($focusedField, equals: .name)
                         Picker("Tipo de Usuário", selection: $selectedRole) {
                             Text("Paciente").tag(User.UserRole.patient)
                             Text("Psicólogo").tag(User.UserRole.psychologist)
                         }
                         .pickerStyle(SegmentedPickerStyle())
+                        .padding(.horizontal)
                     }
-                    TextField("Email", text: $email)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                        .autocapitalization(.none)
+                    CustomTextField(text: $email, placeholder: "Email", icon: "envelope.fill")
+                        .focused($focusedField, equals: .email)
+                        .textInputAutocapitalization(.never)
                         .keyboardType(.emailAddress)
-                    SecureField("Senha", text: $password)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                    
+                    CustomSecureField(text: $password, placeholder: "Senha", icon: "lock.fill")
+                        .focused($focusedField, equals: .password)
                 }
                 .padding(.horizontal, 32)
                 .padding(.top, 8)
@@ -117,5 +124,57 @@ struct AuthView: View {
                 }
             }
         }
+    }
+}
+
+struct CustomTextField: View {
+    @Binding var text: String
+    let placeholder: String
+    let icon: String
+    
+    var body: some View {
+        HStack {
+            Image(systemName: icon)
+                .foregroundColor(.gray)
+                .frame(width: 20)
+            
+            TextField(placeholder, text: $text)
+                .textFieldStyle(PlainTextFieldStyle())
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemGray6))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+        )
+    }
+}
+
+struct CustomSecureField: View {
+    @Binding var text: String
+    let placeholder: String
+    let icon: String
+    
+    var body: some View {
+        HStack {
+            Image(systemName: icon)
+                .foregroundColor(.gray)
+                .frame(width: 20)
+            
+            SecureField(placeholder, text: $text)
+                .textFieldStyle(PlainTextFieldStyle())
+        }
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color(.systemGray6))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+        )
     }
 }

@@ -7,14 +7,18 @@
 
 import SwiftUI
 import FirebaseCore
-import FirebaseDatabase
+import FirebaseFirestore
 
 @main
 struct PsyConnectIOSApp: App {
     @StateObject private var authService = FirebaseAuthService()
     
     init() {
-        FirebaseApp.configure()
+        do {
+            FirebaseApp.configure()
+        } catch {
+            print("Error configuring Firebase: \(error.localizedDescription)")
+        }
     }
     
     var body: some Scene {

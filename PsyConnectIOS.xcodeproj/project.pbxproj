@@ -7,10 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		FAD20BCA2DE7BEAC00DDD26D /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BC92DE7BEAC00DDD26D /* FirebaseAppCheck */; };
 		FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */; };
 		FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCD2DE7BEAC00DDD26D /* FirebaseCore */; };
 		FAD20BD82DE7C10700DDD26D /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BD72DE7C10700DDD26D /* FirebaseDatabase */; };
+		FAD20BDA2DE7C10700DDD26D /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BD92DE7C10700DDD26D /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,10 +59,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				FAD20BCA2DE7BEAC00DDD26D /* FirebaseAppCheck in Frameworks */,
 				FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */,
 				FAD20BD82DE7C10700DDD26D /* FirebaseDatabase in Frameworks */,
 				FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */,
+				FAD20BDA2DE7C10700DDD26D /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -123,10 +123,10 @@
 			);
 			name = PsyConnectIOS;
 			packageProductDependencies = (
-				FAD20BC92DE7BEAC00DDD26D /* FirebaseAppCheck */,
 				FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */,
 				FAD20BCD2DE7BEAC00DDD26D /* FirebaseCore */,
 				FAD20BD72DE7C10700DDD26D /* FirebaseDatabase */,
+				FAD20BD92DE7C10700DDD26D /* FirebaseFirestore */,
 			);
 			productName = PsyConnectIOS;
 			productReference = FA30A04D2DE6726400F84AB0 /* PsyConnectIOS.app */;
@@ -581,11 +581,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		FAD20BC92DE7BEAC00DDD26D /* FirebaseAppCheck */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseAppCheck;
-		};
 		FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
@@ -600,6 +595,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseDatabase;
+		};
+		FAD20BD92DE7C10700DDD26D /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -7,6 +7,7 @@
 
 import SwiftUI
 import FirebaseFirestore
+import FirebaseStorage
 
 struct ContentView: View {
     let user: UserModel
@@ -15,6 +16,9 @@ struct ContentView: View {
     @State private var showProfile = false
     @State private var profileImage: UIImage?
     @State private var currentUser: UserModel
+    
+    private let imageCache = NSCache<NSString, UIImage>()
+    private let maxRetries = 3
     
     init(user: UserModel) {
         self.user = user
@@ -164,20 +168,60 @@ struct ContentView: View {
     }
     
     func loadProfileImage(from user: UserModel) async {
-        if let urlString = user.profileImageURL, let url = URL(string: urlString) {
-            do {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                if let image = UIImage(data: data) {
-                    await MainActor.run {
-                        profileImage = image
-                    }
-                }
-            } catch {
-                print("Erro ao carregar imagem de perfil: \(error)")
+        guard let urlString = user.profileImageURL else {
+            print("URL da imagem não encontrada")
+            await MainActor.run { profileImage = nil }
+            return
+        }
+        
+        // Check cache first
+        if let cachedImage = imageCache.object(forKey: urlString as NSString) {
+            print("Usando imagem em cache")
+            await MainActor.run { profileImage = cachedImage }
+            return
+        }
+        
+        // Get reference to Firebase Storage
+        let storage = Storage.storage()
+        let storageRef = storage.reference()
+        let imageRef = storageRef.child("profile_images/\(user.id).jpg")
+        
+        do {
+            print("Iniciando download direto do Firebase Storage")
+            let maxSize: Int64 = 5 * 1024 * 1024 // 5MB max size
+            let data = try await imageRef.data(maxSize: maxSize)
+            
+            guard let image = UIImage(data: data) else {
+                print("Dados da imagem inválidos")
+                await MainActor.run { profileImage = nil }
+                return
             }
-        } else {
+            
+            // Cache the successful image
+            imageCache.setObject(image, forKey: urlString as NSString)
+            
             await MainActor.run {
-                profileImage = nil
+                profileImage = image
+                print("Imagem carregada com sucesso do Firebase Storage!")
+            }
+        } catch {
+            print("Erro ao carregar do Firebase Storage: \(error.localizedDescription)")
+            print("Tentando gerar avatar padrão...")
+            
+            // Generate default avatar
+            if let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(user.name.replacingOccurrences(of: " ", with: "+"))&size=200&background=random") {
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+                    if let defaultImage = UIImage(data: data) {
+                        await MainActor.run { 
+                            profileImage = defaultImage
+                            print("Avatar padrão gerado com sucesso!")
+                        }
+                    }
+                } catch {
+                    print("Erro ao gerar avatar padrão: \(error.localizedDescription)")
+                    await MainActor.run { profileImage = nil }
+                }
             }
         }
     }

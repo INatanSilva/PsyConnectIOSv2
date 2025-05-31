@@ -6,23 +6,25 @@ class StorageService {
     private let storage = Storage.storage()
     
     func uploadProfileImage(_ image: UIImage, userId: String) async throws -> String {
-        // Convert image to data
+        print("Iniciando upload para o Storage")
         guard let imageData = image.jpegData(compressionQuality: 0.5) else {
+            print("Falha ao converter imagem para Data")
             throw NSError(domain: "StorageService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to convert image to data"])
         }
-        
-        // Create a reference to the file location
         let storageRef = storage.reference().child("profile_images/\(userId).jpg")
-        
-        // Upload the image data
         let metadata = StorageMetadata()
         metadata.contentType = "image/jpeg"
-        
-        _ = try await storageRef.putDataAsync(imageData, metadata: metadata)
-        
-        // Get the download URL
-        let downloadURL = try await storageRef.downloadURL()
-        return downloadURL.absoluteString
+        do {
+            print("Enviando dados para o Storage...")
+            _ = try await storageRef.putDataAsync(imageData, metadata: metadata)
+            print("Upload concluído")
+            let downloadURL = try await storageRef.downloadURL()
+            print("URL gerada pelo Firebase: \(downloadURL.absoluteString)")
+            return downloadURL.absoluteString
+        } catch {
+            print("Erro detalhado ao fazer upload: \(error)")
+            throw error
+        }
     }
     
     func deleteProfileImage(userId: String) async throws {

@@ -1,10 +1,12 @@
 import SwiftUI
 import FirebaseFirestore
 import PhotosUI
+import FirebaseStorage
 
 struct DoctorProfileView: View {
     let user: UserModel
     
+    @EnvironmentObject private var authService: FirebaseAuthService
     @State private var showError = false
     @State private var errorMessage = ""
     @State private var isOnline = true
@@ -84,12 +86,8 @@ struct DoctorProfileView: View {
             
             Section {
                 Button(action: {
-                    // This sign out action might need to be handled differently
-                    // as AuthViewModel is no longer directly available here
-                    // Perhaps pass a logout action closure from a parent view
-                    // For now, keeping the existing logic but it might not work as expected
                     do {
-                       // try authService.signOut()
+                        try authService.signOut()
                     } catch {
                         errorMessage = error.localizedDescription
                         showError = true
@@ -110,7 +108,10 @@ struct DoctorProfileView: View {
             Task {
                 if let data = try? await newItem?.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
-                    profileImage = image
+                    // Mostra a imagem local instantaneamente
+                    await MainActor.run {
+                        profileImage = image
+                    }
                     await uploadProfileImage(image)
                 }
             }
@@ -121,18 +122,18 @@ struct DoctorProfileView: View {
     }
     
     private func loadProfileImage() async {
-        if let imageURL = currentUser.profileImageURL,
-           let url = URL(string: imageURL) {
-            do {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                if let image = UIImage(data: data) {
-                    await MainActor.run {
-                        profileImage = image
-                    }
+        // Carregar imagem diretamente do Firebase Storage pelo userId
+        let storage = Storage.storage() // ou Storage.storage(url: "gs://psyconnect-c68f9.firebasestorage.app")
+        let ref = storage.reference().child("profile_images/\(currentUser.id).jpg")
+        do {
+            let data = try await ref.data(maxSize: 5 * 1024 * 1024)
+            if let image = UIImage(data: data) {
+                await MainActor.run {
+                    profileImage = image
                 }
-            } catch {
-                print("Error loading profile image: \(error)")
             }
+        } catch {
+            print("Erro ao baixar imagem do Storage: \(error)")
         }
     }
     

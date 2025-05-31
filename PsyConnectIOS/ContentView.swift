@@ -6,12 +6,20 @@
 //
 
 import SwiftUI
+import FirebaseFirestore
 
 struct ContentView: View {
     let user: UserModel
     
     @State private var selectedTab = 0
     @State private var showProfile = false
+    @State private var profileImage: UIImage?
+    @State private var currentUser: UserModel
+    
+    init(user: UserModel) {
+        self.user = user
+        _currentUser = State(initialValue: user)
+    }
     
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -20,8 +28,8 @@ struct ContentView: View {
                 VStack(spacing: 20) {
                     // Header
                     HStack {
-                        if user.userType == .doctor {
-                            Text("Doutor, \(user.name)")
+                        if currentUser.userType == .doctor {
+                            Text("Doutor, \(currentUser.name)")
                                 .font(.title2)
                                 .fontWeight(.bold)
                                 .foregroundColor(ColorTheme.textPrimary)
@@ -30,12 +38,29 @@ struct ContentView: View {
                         Button(action: {
                             showProfile = true
                         }) {
-                            Image(systemName: "person.circle.fill")
-                                .font(.title)
-                                .foregroundColor(ColorTheme.primary)
+                            if let profileImage = profileImage {
+                                Image(uiImage: profileImage)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 36, height: 36)
+                                    .clipShape(Circle())
+                            } else {
+                                Image(systemName: "person.circle.fill")
+                                    .font(.title)
+                                    .foregroundColor(ColorTheme.primary)
+                            }
                         }
-                        .sheet(isPresented: $showProfile) {
-                            DoctorProfileView(user: user)
+                        .sheet(isPresented: $showProfile, onDismiss: {
+                            Task {
+                                if let updatedUser = await fetchUpdatedUser() {
+                                    await MainActor.run {
+                                        currentUser = updatedUser
+                                    }
+                                    await loadProfileImage(from: updatedUser)
+                                }
+                            }
+                        }) {
+                            DoctorProfileView(user: currentUser)
                         }
                     }
                     .padding()
@@ -113,6 +138,48 @@ struct ContentView: View {
             .tag(3)
         }
         .accentColor(ColorTheme.primary)
+        .task {
+            await loadProfileImage(from: currentUser)
+        }
+    }
+    
+    func fetchUpdatedUser() async -> UserModel? {
+        let db = Firestore.firestore()
+        do {
+            let doc = try await db.collection("doutores").document(user.id).getDocument()
+            if let data = doc.data() {
+                return UserModel(
+                    id: data["id"] as? String ?? "",
+                    email: data["email"] as? String ?? "",
+                    userType: .doctor,
+                    name: data["name"] as? String ?? "",
+                    createdAt: Date(timeIntervalSince1970: data["createdAt"] as? TimeInterval ?? 0),
+                    profileImageURL: data["profileImageURL"] as? String
+                )
+            }
+        } catch {
+            print("Erro ao buscar usuário atualizado: \(error)")
+        }
+        return nil
+    }
+    
+    func loadProfileImage(from user: UserModel) async {
+        if let urlString = user.profileImageURL, let url = URL(string: urlString) {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run {
+                        profileImage = image
+                    }
+                }
+            } catch {
+                print("Erro ao carregar imagem de perfil: \(error)")
+            }
+        } else {
+            await MainActor.run {
+                profileImage = nil
+            }
+        }
     }
 }
 

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FACD0BC42DEB700B008B402E /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = FACD0BC32DEB700B008B402E /* FirebaseStorage */; };
 		FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */; };
 		FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCD2DE7BEAC00DDD26D /* FirebaseCore */; };
 		FAD20BD82DE7C10700DDD26D /* FirebaseDatabase in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BD72DE7C10700DDD26D /* FirebaseDatabase */; };
@@ -62,6 +63,7 @@
 				FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */,
 				FAD20BD82DE7C10700DDD26D /* FirebaseDatabase in Frameworks */,
 				FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */,
+				FACD0BC42DEB700B008B402E /* FirebaseStorage in Frameworks */,
 				FAD20BDA2DE7C10700DDD26D /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -127,6 +129,7 @@
 				FAD20BCD2DE7BEAC00DDD26D /* FirebaseCore */,
 				FAD20BD72DE7C10700DDD26D /* FirebaseDatabase */,
 				FAD20BD92DE7C10700DDD26D /* FirebaseFirestore */,
+				FACD0BC32DEB700B008B402E /* FirebaseStorage */,
 			);
 			productName = PsyConnectIOS;
 			productReference = FA30A04D2DE6726400F84AB0 /* PsyConnectIOS.app */;
@@ -581,6 +584,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		FACD0BC32DEB700B008B402E /* FirebaseStorage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseStorage;
+		};
 		FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;

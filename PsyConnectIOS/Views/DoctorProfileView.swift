@@ -1,40 +1,57 @@
 import SwiftUI
 import FirebaseFirestore
+import PhotosUI
 
 struct DoctorProfileView: View {
-    // Remove EnvironmentObject for FirebaseAuthService
-    // @StateObject private var authService = FirebaseAuthService()
-    
-    let user: UserModel // Accept UserModel as a parameter
+    let user: UserModel
     
     @State private var showError = false
     @State private var errorMessage = ""
     @State private var isOnline = true
+    @State private var selectedItem: PhotosPickerItem?
+    @State private var profileImage: UIImage?
+    @State private var isLoading = false
+    @State private var currentUser: UserModel
+    
+    private let storageService = StorageService()
+    private let db = Firestore.firestore()
+    
+    init(user: UserModel) {
+        self.user = user
+        _currentUser = State(initialValue: user)
+    }
     
     var body: some View {
         List {
             Section(header: Text("Informações Profissionais")) {
                 HStack {
-                    Image(systemName: "person.circle.fill")
-                        .resizable()
-                        .frame(width: 60, height: 60)
-                        .foregroundColor(.blue)
+                    PhotosPicker(selection: $selectedItem, matching: .images) {
+                        if let profileImage = profileImage {
+                            Image(uiImage: profileImage)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 60, height: 60)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: "person.circle.fill")
+                                .resizable()
+                                .frame(width: 60, height: 60)
+                                .foregroundColor(.blue)
+                        }
+                    }
                     
                     VStack(alignment: .leading) {
-                        // Display the user's name and email
-                        Text(user.name)
+                        Text(currentUser.name)
                             .font(.headline)
-                        Text(user.email)
+                        Text(currentUser.email)
                             .font(.subheadline)
                             .foregroundColor(.gray)
                     }
                 }
                 .padding(.vertical, 8)
                 
-                // Keep the Toggle but it might need to be updated to use the passed user data
                 Toggle("Disponível para Consultas", isOn: $isOnline)
                     .onChange(of: isOnline) { newValue in
-                        // Need to update this function to use the user.id
                         updateOnlineStatus(newValue)
                     }
             }
@@ -89,31 +106,78 @@ struct DoctorProfileView: View {
         } message: {
             Text(errorMessage)
         }
-        // The updateOnlineStatus function also needs to be adjusted
+        .onChange(of: selectedItem) { newItem in
+            Task {
+                if let data = try? await newItem?.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    profileImage = image
+                    await uploadProfileImage(image)
+                }
+            }
+        }
+        .task {
+            await loadProfileImage()
+        }
+    }
+    
+    private func loadProfileImage() async {
+        if let imageURL = currentUser.profileImageURL,
+           let url = URL(string: imageURL) {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run {
+                        profileImage = image
+                    }
+                }
+            } catch {
+                print("Error loading profile image: \(error)")
+            }
+        }
     }
     
     private func updateOnlineStatus(_ isOnline: Bool) {
-        // This function needs access to the user ID to update Firestore
-        // It should ideally be part of a service or view model that has access to authentication state
-        // For now, it's commented out to prevent errors, but needs proper implementation
-        // guard let userId = authService.user?.uid else { return }
-        
-        // Task {
-        //     do {
-        //         try await Firestore.firestore()
-        //             .collection("doutores")
-        //             .document(userId)
-        //             .updateData(["isOnline": isOnline])
-        //     } catch {
-        //         errorMessage = "Erro ao atualizar status: \(error.localizedDescription)"
-        //         showError = true
-        //     }
-        // }
+        Task {
+            do {
+                try await db.collection("doutores")
+                    .document(currentUser.id)
+                    .updateData(["isOnline": isOnline])
+            } catch {
+                errorMessage = "Erro ao atualizar status: \(error.localizedDescription)"
+                showError = true
+            }
+        }
+    }
+    
+    private func uploadProfileImage(_ image: UIImage) async {
+        isLoading = true
+        do {
+            let imageURL = try await storageService.uploadProfileImage(image, userId: currentUser.id)
+            try await db.collection("doutores")
+                .document(currentUser.id)
+                .updateData(["profileImageURL": imageURL])
+            // Buscar o usuário atualizado do Firestore
+            let doc = try await db.collection("doutores").document(currentUser.id).getDocument()
+            if let data = doc.data() {
+                await MainActor.run {
+                    currentUser = UserModel(
+                        id: data["id"] as? String ?? "",
+                        email: data["email"] as? String ?? "",
+                        userType: .doctor,
+                        name: data["name"] as? String ?? "",
+                        createdAt: Date(timeIntervalSince1970: data["createdAt"] as? TimeInterval ?? 0),
+                        profileImageURL: data["profileImageURL"] as? String
+                    )
+                }
+            }
+        } catch {
+            errorMessage = "Erro ao fazer upload da imagem: \(error.localizedDescription)"
+            showError = true
+        }
+        isLoading = false
     }
 }
 
 #Preview {
-    // Provide a dummy UserModel for the preview
     DoctorProfileView(user: UserModel(id: "123", email: "preview@example.com", userType: .doctor, name: "Dr. Preview", createdAt: Date()))
-        .environmentObject(FirebaseAuthService()) // Keep for other potential uses in preview if any
 } 

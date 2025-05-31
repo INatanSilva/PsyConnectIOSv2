@@ -150,7 +150,8 @@ class FirebaseAuthService: ObservableObject {
                 email: data["email"] as? String ?? "",
                 userType: .doctor,
                 name: data["name"] as? String ?? "",
-                createdAt: Date(timeIntervalSince1970: data["createdAt"] as? TimeInterval ?? 0)
+                createdAt: Date(timeIntervalSince1970: data["createdAt"] as? TimeInterval ?? 0),
+                profileImageURL: data["profileImageURL"] as? String
             )
         }
         
@@ -167,7 +168,8 @@ class FirebaseAuthService: ObservableObject {
                 email: data["email"] as? String ?? "",
                 userType: .patient,
                 name: data["name"] as? String ?? "",
-                createdAt: Date(timeIntervalSince1970: data["createdAt"] as? TimeInterval ?? 0)
+                createdAt: Date(timeIntervalSince1970: data["createdAt"] as? TimeInterval ?? 0),
+                profileImageURL: data["profileImageURL"] as? String
             )
         }
         

@@ -11,6 +11,7 @@ struct UserModel: Codable {
     let userType: UserType
     let name: String
     let createdAt: Date
+    var profileImageURL: String?
     
     var dictionary: [String: Any] {
         return [
@@ -18,7 +19,8 @@ struct UserModel: Codable {
             "email": email,
             "userType": userType.rawValue,
             "name": name,
-            "createdAt": createdAt.timeIntervalSince1970
+            "createdAt": createdAt.timeIntervalSince1970,
+            "profileImageURL": profileImageURL as Any
         ]
     }
 } 

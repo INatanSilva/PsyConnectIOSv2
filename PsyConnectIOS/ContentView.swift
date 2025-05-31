@@ -9,6 +9,7 @@ import SwiftUI
 
 struct ContentView: View {
     @State private var selectedTab = 0
+    @State private var showProfile = false
     
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -22,9 +23,16 @@ struct ContentView: View {
                             .fontWeight(.bold)
                             .foregroundColor(.indigo)
                         Spacer()
-                        Image(systemName: "person.circle.fill")
-                            .font(.title)
-                            .foregroundColor(.indigo)
+                        Button(action: {
+                            showProfile = true
+                        }) {
+                            Image(systemName: "person.circle.fill")
+                                .font(.title)
+                                .foregroundColor(.indigo)
+                        }
+                        .sheet(isPresented: $showProfile) {
+                            DoctorProfileView()
+                        }
                     }
                     .padding()
                     
@@ -45,7 +53,7 @@ struct ContentView: View {
                         ScrollView {
                             VStack(spacing: 10) {
                                 ForEach(1...3, id: \.self) { _ in
-                                    AppointmentCard()
+                                    SimpleAppointmentCard()
                                 }
                             }
                             .padding(.horizontal)
@@ -124,7 +132,7 @@ struct StatCard: View {
     }
 }
 
-struct AppointmentCard: View {
+struct SimpleAppointmentCard: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {

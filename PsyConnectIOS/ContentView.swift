@@ -18,17 +18,13 @@ struct ContentView: View {
                 VStack(spacing: 20) {
                     // Header
                     HStack {
-                        Text("PsyConnect")
-                            .font(.largeTitle)
-                            .fontWeight(.bold)
-                            .foregroundColor(.indigo)
                         Spacer()
                         Button(action: {
                             showProfile = true
                         }) {
                             Image(systemName: "person.circle.fill")
                                 .font(.title)
-                                .foregroundColor(.indigo)
+                                .foregroundColor(ColorTheme.primary)
                         }
                         .sheet(isPresented: $showProfile) {
                             DoctorProfileView()
@@ -48,6 +44,7 @@ struct ContentView: View {
                         Text("Agenda de Hoje")
                             .font(.title2)
                             .fontWeight(.semibold)
+                            .foregroundColor(ColorTheme.textPrimary)
                             .padding(.horizontal)
                         
                         ScrollView {
@@ -63,6 +60,7 @@ struct ContentView: View {
                     Spacer()
                 }
                 .navigationBarHidden(true)
+                .background(ColorTheme.background)
             }
             .tabItem {
                 Image(systemName: "house.fill")
@@ -74,6 +72,7 @@ struct ContentView: View {
             NavigationView {
                 Text("Lista de Pacientes")
                     .navigationTitle("Pacientes")
+                    .foregroundColor(ColorTheme.textPrimary)
             }
             .tabItem {
                 Image(systemName: "person.2.fill")
@@ -85,6 +84,7 @@ struct ContentView: View {
             NavigationView {
                 Text("Agenda")
                     .navigationTitle("Agenda")
+                    .foregroundColor(ColorTheme.textPrimary)
             }
             .tabItem {
                 Image(systemName: "calendar")
@@ -96,6 +96,7 @@ struct ContentView: View {
             NavigationView {
                 Text("Anotações")
                     .navigationTitle("Anotações")
+                    .foregroundColor(ColorTheme.textPrimary)
             }
             .tabItem {
                 Image(systemName: "note.text")
@@ -103,7 +104,7 @@ struct ContentView: View {
             }
             .tag(3)
         }
-        .accentColor(.indigo)
+        .accentColor(ColorTheme.primary)
     }
 }
 
@@ -116,17 +117,18 @@ struct StatCard: View {
         VStack {
             Image(systemName: icon)
                 .font(.title2)
-                .foregroundColor(.indigo)
+                .foregroundColor(ColorTheme.primary)
             Text(value)
                 .font(.title)
                 .fontWeight(.bold)
+                .foregroundColor(ColorTheme.textPrimary)
             Text(title)
                 .font(.caption)
-                .foregroundColor(.gray)
+                .foregroundColor(ColorTheme.textSecondary)
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .background(Color(.systemBackground))
+        .background(ColorTheme.cardBackground)
         .cornerRadius(12)
         .shadow(radius: 2)
     }
@@ -138,9 +140,10 @@ struct SimpleAppointmentCard: View {
             VStack(alignment: .leading) {
                 Text("Maria Silva")
                     .font(.headline)
+                    .foregroundColor(ColorTheme.textPrimary)
                 Text("Consulta Regular")
                     .font(.subheadline)
-                    .foregroundColor(.gray)
+                    .foregroundColor(ColorTheme.textSecondary)
             }
             
             Spacer()
@@ -148,13 +151,14 @@ struct SimpleAppointmentCard: View {
             VStack(alignment: .trailing) {
                 Text("14:00")
                     .font(.headline)
+                    .foregroundColor(ColorTheme.textPrimary)
                 Text("45 min")
                     .font(.caption)
-                    .foregroundColor(.gray)
+                    .foregroundColor(ColorTheme.textSecondary)
             }
         }
         .padding()
-        .background(Color(.systemBackground))
+        .background(ColorTheme.cardBackground)
         .cornerRadius(12)
         .shadow(radius: 2)
     }

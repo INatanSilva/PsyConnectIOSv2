@@ -66,14 +66,14 @@ struct AuthView: View {
                             .progressViewStyle(CircularProgressViewStyle(tint: .white))
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color.black)
+                            .background(ColorTheme.primary)
                             .cornerRadius(8)
                     } else {
                         Text(isLogin ? "Entrar" : "Registrar")
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding()
-                            .background(Color.black)
+                            .background(ColorTheme.primary)
                             .cornerRadius(8)
                     }
                 }
@@ -86,25 +86,26 @@ struct AuthView: View {
                         showForgotPassword = true
                     }
                     .font(.footnote)
-                    .foregroundColor(.blue)
+                    .foregroundColor(ColorTheme.primary)
                     .padding(.top, 8)
                 }
                 
                 Button(action: {
                     isLogin.toggle()
                 }) {
-                    Text(isLogin ? "Criar uma conta PsyConnect" : "Já tem uma conta? Entre")
+                    Text(isLogin ? "Criar uma conta" : "Já tem uma conta? Entre")
                         .font(.footnote)
-                        .foregroundColor(.blue)
+                        .foregroundColor(ColorTheme.primary)
                         .padding(.top, 4)
                 }
                 
                 Spacer()
                 Text("Conectando mentes. Transformando vidas.")
                     .font(.footnote)
-                    .foregroundColor(.gray)
+                    .foregroundColor(ColorTheme.textSecondary)
                     .padding(.bottom, 16)
             }
+            .background(ColorTheme.background)
             .alert("Atenção", isPresented: .constant(authViewModel.errorMessage != nil)) {
                 Button("OK") {
                     authViewModel.errorMessage = nil
@@ -135,20 +136,21 @@ struct CustomTextField: View {
     var body: some View {
         HStack {
             Image(systemName: icon)
-                .foregroundColor(.gray)
+                .foregroundColor(ColorTheme.textSecondary)
                 .frame(width: 20)
             
             TextField(placeholder, text: $text)
                 .textFieldStyle(PlainTextFieldStyle())
+                .foregroundColor(ColorTheme.textPrimary)
         }
         .padding()
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
+                .fill(ColorTheme.secondary)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                .stroke(ColorTheme.textSecondary.opacity(0.2), lineWidth: 1)
         )
     }
 }
@@ -161,20 +163,21 @@ struct CustomSecureField: View {
     var body: some View {
         HStack {
             Image(systemName: icon)
-                .foregroundColor(.gray)
+                .foregroundColor(ColorTheme.textSecondary)
                 .frame(width: 20)
             
             SecureField(placeholder, text: $text)
                 .textFieldStyle(PlainTextFieldStyle())
+                .foregroundColor(ColorTheme.textPrimary)
         }
         .padding()
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6))
+                .fill(ColorTheme.secondary)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.gray.opacity(0.2), lineWidth: 1)
+                .stroke(ColorTheme.textSecondary.opacity(0.2), lineWidth: 1)
         )
     }
 }

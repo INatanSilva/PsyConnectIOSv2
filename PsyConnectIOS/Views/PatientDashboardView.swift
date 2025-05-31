@@ -1,4 +1,23 @@
 import SwiftUI
+import FirebaseStorage
+
+// MARK: - Image Cache Manager
+class ImageCacheManager {
+    static let shared = ImageCacheManager()
+    private let cache = NSCache<NSString, UIImage>()
+    
+    private init() {
+        cache.countLimit = 100 // Limite máximo de imagens em cache
+    }
+    
+    func getImage(for key: String) -> UIImage? {
+        return cache.object(forKey: key as NSString)
+    }
+    
+    func setImage(_ image: UIImage, for key: String) {
+        cache.setObject(image, forKey: key as NSString)
+    }
+}
 
 // MARK: - Models
 struct Doctor: Identifiable {
@@ -6,6 +25,7 @@ struct Doctor: Identifiable {
     let name: String
     let specialty: String
     let isOnline: Bool
+    let profileImageURL: String?
 }
 
 struct Appointment: Identifiable {
@@ -168,14 +188,23 @@ struct PatientDashboardView: View {
 // MARK: - Supporting Views
 struct DoctorCard: View {
     let doctor: Doctor
+    @State private var profileImage: UIImage?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Doctor Image
-            Image(systemName: "person.circle.fill")
-                .resizable()
-                .frame(width: 60, height: 60)
-                .foregroundColor(.blue)
+            if let profileImage = profileImage {
+                Image(uiImage: profileImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 60, height: 60)
+                    .clipShape(Circle())
+            } else {
+                Image(systemName: "person.circle.fill")
+                    .resizable()
+                    .frame(width: 60, height: 60)
+                    .foregroundColor(.blue)
+            }
             
             // Doctor Info
             VStack(alignment: .leading, spacing: 4) {
@@ -201,6 +230,13 @@ struct DoctorCard: View {
         .background(Color(.systemBackground))
         .cornerRadius(12)
         .shadow(radius: 2)
+        .onAppear {
+            // Just get from cache, as images are pre-loaded
+            if let urlString = doctor.profileImageURL,
+               let cachedImage = ImageCacheManager.shared.getImage(for: urlString) {
+                profileImage = cachedImage
+            }
+        }
     }
 }
 

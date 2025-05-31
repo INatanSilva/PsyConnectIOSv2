@@ -17,6 +17,7 @@ struct DoctorProfileView: View {
     
     private let storageService = StorageService()
     private let db = Firestore.firestore()
+    private let imageCache = ImageCacheManager.shared
     
     init(user: UserModel) {
         self.user = user
@@ -116,24 +117,69 @@ struct DoctorProfileView: View {
                 }
             }
         }
-        .task {
-            await loadProfileImage()
+        .onAppear {
+            // Check cache first
+            if let urlString = currentUser.profileImageURL,
+               let cachedImage = imageCache.getImage(for: urlString) {
+                profileImage = cachedImage
+            } else {
+                // If not in cache, load it
+                Task {
+                    await loadProfileImage()
+                }
+            }
         }
     }
     
     private func loadProfileImage() async {
-        // Carregar imagem diretamente do Firebase Storage pelo userId
-        let storage = Storage.storage() // ou Storage.storage(url: "gs://psyconnect-c68f9.firebasestorage.app")
+        guard let urlString = currentUser.profileImageURL else {
+            print("URL da imagem não encontrada")
+            return
+        }
+        
+        // Check cache first
+        if let cachedImage = imageCache.getImage(for: urlString) {
+            print("Usando imagem em cache")
+            await MainActor.run { profileImage = cachedImage }
+            return
+        }
+        
+        // Get reference to Firebase Storage
+        let storage = Storage.storage()
         let ref = storage.reference().child("profile_images/\(currentUser.id).jpg")
         do {
+            print("Iniciando download direto do Firebase Storage")
             let data = try await ref.data(maxSize: 5 * 1024 * 1024)
             if let image = UIImage(data: data) {
+                // Cache the successful image
+                imageCache.setImage(image, for: urlString)
+                
                 await MainActor.run {
                     profileImage = image
+                    print("Imagem carregada com sucesso do Firebase Storage!")
                 }
             }
         } catch {
-            print("Erro ao baixar imagem do Storage: \(error)")
+            print("Erro ao carregar do Firebase Storage: \(error)")
+            print("Tentando gerar avatar padrão...")
+            
+            // Generate default avatar
+            if let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(currentUser.name.replacingOccurrences(of: " ", with: "+"))&size=200&background=random") {
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+                    if let defaultImage = UIImage(data: data) {
+                        // Cache the default avatar too
+                        imageCache.setImage(defaultImage, for: urlString)
+                        
+                        await MainActor.run {
+                            profileImage = defaultImage
+                            print("Avatar padrão gerado com sucesso!")
+                        }
+                    }
+                } catch {
+                    print("Erro ao gerar avatar padrão: \(error)")
+                }
+            }
         }
     }
     
@@ -154,9 +200,14 @@ struct DoctorProfileView: View {
         isLoading = true
         do {
             let imageURL = try await storageService.uploadProfileImage(image, userId: currentUser.id)
+            
+            // Cache the new image immediately
+            imageCache.setImage(image, for: imageURL)
+            
             try await db.collection("doutores")
                 .document(currentUser.id)
                 .updateData(["profileImageURL": imageURL])
+            
             // Buscar o usuário atualizado do Firestore
             let doc = try await db.collection("doutores").document(currentUser.id).getDocument()
             if let data = doc.data() {

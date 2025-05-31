@@ -15,9 +15,12 @@ struct MainView: View {
                 if userData.userType == .patient {
                     PatientDashboardView()
                 } else {
-                    // Doctor Dashboard View (to be implemented)
-                    ContentView()
+                    // Doctor Dashboard View
+                    ContentView(user: userData)
                 }
+            } else {
+                 // Handle case where userData is nil and not loading, maybe show an error or go back to login
+                 Text("Erro ao carregar dados do usuário.") // Or a more sophisticated error view
             }
         }
         .task {
@@ -34,5 +37,6 @@ struct MainView: View {
         } message: {
             Text(errorMessage)
         }
+        .environmentObject(authService) // Keep authService in environment for other views if needed
     }
 } 

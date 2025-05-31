@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct ContentView: View {
+    let user: UserModel
+    
     @State private var selectedTab = 0
     @State private var showProfile = false
     
@@ -18,6 +20,12 @@ struct ContentView: View {
                 VStack(spacing: 20) {
                     // Header
                     HStack {
+                        if user.userType == .doctor {
+                            Text("Doutor, \(user.name)")
+                                .font(.title2)
+                                .fontWeight(.bold)
+                                .foregroundColor(ColorTheme.textPrimary)
+                        }
                         Spacer()
                         Button(action: {
                             showProfile = true
@@ -165,5 +173,6 @@ struct SimpleAppointmentCard: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(user: UserModel(id: "123", email: "test@test.com", userType: .doctor, name: "Dr. Preview", createdAt: Date()))
+        .environmentObject(AuthViewModel())
 }

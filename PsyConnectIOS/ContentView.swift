@@ -35,7 +35,7 @@ struct ContentView: View {
                                 .foregroundColor(ColorTheme.primary)
                         }
                         .sheet(isPresented: $showProfile) {
-                            DoctorProfileView()
+                            DoctorProfileView(user: user)
                         }
                     }
                     .padding()

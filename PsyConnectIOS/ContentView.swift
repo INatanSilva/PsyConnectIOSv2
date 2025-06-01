@@ -332,37 +332,111 @@ struct StatCard: View {
 
 struct RealAppointmentCard: View {
     let appointment: ConsultationRequest
+    @State private var patientImage: UIImage?
     
     var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
+        HStack(spacing: 12) {
+            // Avatar do Paciente
+            Group {
+                if let patientImage = patientImage {
+                    Image(uiImage: patientImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "person.circle.fill")
+                        .resizable()
+                        .foregroundColor(.blue)
+                }
+            }
+            .frame(width: 50, height: 50)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+            )
+            
+            // Informações da Consulta
+            VStack(alignment: .leading, spacing: 4) {
                 Text(appointment.patientName)
                     .font(.headline)
+                    .fontWeight(.semibold)
                     .foregroundColor(ColorTheme.textPrimary)
-                Text("Consulta")
+                
+                Text("Consulta Agendada")
                     .font(.subheadline)
                     .foregroundColor(ColorTheme.textSecondary)
+                
+                if let date = appointment.date {
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Text(date.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.textSecondary)
+                    }
+                }
             }
             
             Spacer()
             
-            VStack(alignment: .trailing) {
+            // Horário
+            VStack(alignment: .trailing, spacing: 4) {
                 if let time = appointment.time {
-                    Text(time)
-                        .font(.headline)
-                        .foregroundColor(ColorTheme.textPrimary)
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                        Text(time)
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.blue)
+                    }
                 }
-                if let date = appointment.date {
-                    Text(date.formatted(date: .abbreviated, time: .omitted))
-                        .font(.caption)
-                        .foregroundColor(ColorTheme.textSecondary)
-                }
+                
+                // Status Badge
+                Text("Agendada")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.blue.opacity(0.2))
+                    .foregroundColor(.blue)
+                    .cornerRadius(8)
             }
         }
-        .padding()
-        .background(ColorTheme.cardBackground)
-        .cornerRadius(12)
-        .shadow(radius: 2)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(ColorTheme.cardBackground)
+                .shadow(color: .gray.opacity(0.1), radius: 8, x: 0, y: 2)
+        )
+        .onAppear {
+            loadPatientImage()
+        }
+    }
+    
+    private func loadPatientImage() {
+        // Gera um avatar padrão para o paciente
+        Task {
+            await generateDefaultAvatar()
+        }
+    }
+    
+    private func generateDefaultAvatar() async {
+        let patientName = appointment.patientName.replacingOccurrences(of: " ", with: "+")
+        guard let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(patientName)&size=200&background=28A745&color=fff&bold=true") else { return }
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+            if let defaultImage = UIImage(data: data) {
+                await MainActor.run {
+                    patientImage = defaultImage
+                }
+            }
+        } catch {
+            print("Erro ao gerar avatar padrão: \(error)")
+        }
     }
 }
 

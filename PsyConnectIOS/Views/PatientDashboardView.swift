@@ -32,7 +32,9 @@ struct Doctor: Identifiable {
 
 struct Appointment: Identifiable {
     let id: String
+    let doctorId: String
     let doctorName: String
+    let doctorImageURL: String?
     let date: Date
     let time: String
     let status: AppointmentStatus
@@ -92,24 +94,65 @@ struct PatientDashboardView: View {
                             }
                             
                             // Upcoming Appointments
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text("Próximas Consultas")
-                                    .font(.title)
-                                    .fontWeight(.bold)
-                                    .padding(.horizontal)
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack {
+                                    Text("Próximas Consultas")
+                                        .font(.title2)
+                                        .fontWeight(.bold)
+                                        .foregroundColor(.primary)
+                                    
+                                    Spacer()
+                                    
+                                    if !patientService.appointments.isEmpty {
+                                        Text("\(patientService.appointments.count)")
+                                            .font(.caption)
+                                            .fontWeight(.medium)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(Color.blue.opacity(0.1))
+                                            .foregroundColor(.blue)
+                                            .clipShape(Capsule())
+                                    }
+                                }
+                                .padding(.horizontal)
                                 
                                 if patientService.appointments.isEmpty {
-                                    Text("Nenhuma consulta agendada")
-                                        .foregroundColor(.gray)
-                                        .padding()
+                                    VStack(spacing: 12) {
+                                        Image(systemName: "calendar.badge.plus")
+                                            .font(.system(size: 40))
+                                            .foregroundColor(.gray.opacity(0.6))
+                                        
+                                        VStack(spacing: 4) {
+                                            Text("Nenhuma consulta agendada")
+                                                .font(.headline)
+                                                .fontWeight(.medium)
+                                                .foregroundColor(.primary)
+                                            
+                                            Text("Conecte-se com um doutor para agendar sua primeira consulta")
+                                                .font(.subheadline)
+                                                .foregroundColor(.secondary)
+                                                .multilineTextAlignment(.center)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 32)
+                                    .padding(.horizontal, 20)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 16)
+                                            .fill(Color(.systemGray6))
+                                    )
+                                    .padding(.horizontal)
                                 } else {
-                                    ForEach(patientService.appointments) { appointment in
-                                        AppointmentCard(appointment: appointment) {
-                                            Task {
-                                                await joinAppointment(appointment)
+                                    LazyVStack(spacing: 12) {
+                                        ForEach(patientService.appointments) { appointment in
+                                            AppointmentCard(appointment: appointment) {
+                                                Task {
+                                                    await joinAppointment(appointment)
+                                                }
                                             }
                                         }
                                     }
+                                    .padding(.horizontal)
                                 }
                             }
                         }
@@ -141,36 +184,117 @@ struct PatientDashboardView: View {
             
             // Appointments Tab
             NavigationView {
-                List {
-                    Section(header: Text("Solicitações Pendentes")) {
-                        if patientService.appointments.filter({ $0.status == .pending }).isEmpty {
-                            Text("Nenhuma solicitação pendente")
-                                .foregroundColor(.gray)
-                        } else {
-                            ForEach(patientService.appointments.filter { $0.status == .pending }) { appointment in
-                                AppointmentCard(appointment: appointment) {
-                                    Task {
-                                        await joinAppointment(appointment)
+                ScrollView {
+                    LazyVStack(spacing: 16) {
+                        // Solicitações Pendentes
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("Solicitações Pendentes")
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.primary)
+                                
+                                Spacer()
+                                
+                                let pendingCount = patientService.appointments.filter({ $0.status == .pending }).count
+                                if pendingCount > 0 {
+                                    Text("\(pendingCount)")
+                                        .font(.caption)
+                                        .fontWeight(.medium)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.orange.opacity(0.1))
+                                        .foregroundColor(.orange)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            .padding(.horizontal)
+                            
+                            if patientService.appointments.filter({ $0.status == .pending }).isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "clock.badge")
+                                        .font(.system(size: 30))
+                                        .foregroundColor(.gray.opacity(0.6))
+                                    Text("Nenhuma solicitação pendente")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 24)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(Color(.systemGray6))
+                                )
+                                .padding(.horizontal)
+                            } else {
+                                LazyVStack(spacing: 12) {
+                                    ForEach(patientService.appointments.filter { $0.status == .pending }) { appointment in
+                                        AppointmentCard(appointment: appointment) {
+                                            Task {
+                                                await joinAppointment(appointment)
+                                            }
+                                        }
                                     }
                                 }
+                                .padding(.horizontal)
+                            }
+                        }
+                        
+                        // Consultas Agendadas
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Text("Consultas Agendadas")
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.primary)
+                                
+                                Spacer()
+                                
+                                let scheduledCount = patientService.appointments.filter({ $0.status == .scheduled }).count
+                                if scheduledCount > 0 {
+                                    Text("\(scheduledCount)")
+                                        .font(.caption)
+                                        .fontWeight(.medium)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.blue.opacity(0.1))
+                                        .foregroundColor(.blue)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            .padding(.horizontal)
+                            
+                            if patientService.appointments.filter({ $0.status == .scheduled }).isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "calendar.badge.checkmark")
+                                        .font(.system(size: 30))
+                                        .foregroundColor(.gray.opacity(0.6))
+                                    Text("Nenhuma consulta agendada")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 24)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(Color(.systemGray6))
+                                )
+                                .padding(.horizontal)
+                            } else {
+                                LazyVStack(spacing: 12) {
+                                    ForEach(patientService.appointments.filter { $0.status == .scheduled }) { appointment in
+                                        AppointmentCard(appointment: appointment) {
+                                            Task {
+                                                await joinAppointment(appointment)
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(.horizontal)
                             }
                         }
                     }
-                    
-                    Section(header: Text("Consultas Agendadas")) {
-                        if patientService.appointments.filter({ $0.status == .scheduled }).isEmpty {
-                            Text("Nenhuma consulta agendada")
-                                .foregroundColor(.gray)
-                        } else {
-                            ForEach(patientService.appointments.filter { $0.status == .scheduled }) { appointment in
-                                AppointmentCard(appointment: appointment) {
-                                    Task {
-                                        await joinAppointment(appointment)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    .padding(.vertical)
                 }
                 .navigationTitle("Consultas")
                 .refreshable {
@@ -352,53 +476,157 @@ struct DoctorCard: View {
 struct AppointmentCard: View {
     let appointment: Appointment
     let onJoin: () -> Void
+    @State private var doctorImage: UIImage?
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .frame(width: 40, height: 40)
-                    .foregroundColor(.blue)
+        HStack(spacing: 12) {
+            // Avatar do Doutor
+            Group {
+                if let doctorImage = doctorImage {
+                    Image(uiImage: doctorImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "person.circle.fill")
+                        .resizable()
+                        .foregroundColor(.blue)
+                }
+            }
+            .frame(width: 50, height: 50)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+            )
+            
+            // Informações da Consulta
+            VStack(alignment: .leading, spacing: 4) {
+                Text(appointment.doctorName)
+                    .font(.headline)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
                 
-                VStack(alignment: .leading) {
-                    Text(appointment.doctorName)
-                        .font(.headline)
+                HStack(spacing: 4) {
+                    Image(systemName: "calendar")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text(appointment.date, style: .date)
                         .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                     Text(appointment.time)
                         .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                
+                // Status Badge
+                HStack {
+                    Text(appointment.status.rawValue)
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(statusColor(for: appointment.status).opacity(0.2))
+                        .foregroundColor(statusColor(for: appointment.status))
+                        .cornerRadius(8)
+                    
+                    Spacer()
                 }
             }
             
-            HStack {
-                Text(appointment.status.rawValue)
-                    .font(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(statusColor(for: appointment.status))
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-                
-                Spacer()
-                
-                if appointment.status == .scheduled {
-                    Button(action: onJoin) {
+            Spacer()
+            
+            // Botão de Ação
+            if appointment.status == .scheduled {
+                Button(action: onJoin) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "video.fill")
+                            .font(.caption)
                         Text("Entrar")
                             .font(.caption)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(Color.blue)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
+                            .fontWeight(.medium)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(20)
+                    .shadow(color: .blue.opacity(0.3), radius: 2, x: 0, y: 1)
                 }
+                .buttonStyle(PlainButtonStyle())
             }
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(radius: 2)
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .gray.opacity(0.1), radius: 8, x: 0, y: 2)
+        )
+        .onAppear {
+            loadDoctorImage()
+        }
+    }
+    
+    private func loadDoctorImage() {
+        // Primeiro verifica o cache
+        if let imageURL = appointment.doctorImageURL,
+           let cachedImage = ImageCacheManager.shared.getImage(for: imageURL) {
+            doctorImage = cachedImage
+            return
+        }
+        
+        // Se não estiver em cache, tenta carregar do Firebase
+        Task {
+            await loadDoctorImageFromFirebase()
+        }
+    }
+    
+    private func loadDoctorImageFromFirebase() async {
+        guard let imageURL = appointment.doctorImageURL else { return }
+        
+        let storage = Storage.storage()
+        let imageRef = storage.reference().child("profile_images/\(appointment.doctorId).jpg")
+        
+        do {
+            let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
+            if let image = UIImage(data: data) {
+                // Salva no cache
+                ImageCacheManager.shared.setImage(image, for: imageURL)
+                
+                await MainActor.run {
+                    doctorImage = image
+                }
+            }
+        } catch {
+            // Se falhar, tenta gerar um avatar padrão
+            await generateDefaultAvatar()
+        }
+    }
+    
+    private func generateDefaultAvatar() async {
+        let doctorName = appointment.doctorName.replacingOccurrences(of: " ", with: "+")
+        guard let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(doctorName)&size=200&background=007AFF&color=fff&bold=true") else { return }
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+            if let defaultImage = UIImage(data: data) {
+                // Salva no cache
+                if let imageURL = appointment.doctorImageURL {
+                    ImageCacheManager.shared.setImage(defaultImage, for: imageURL)
+                }
+                
+                await MainActor.run {
+                    doctorImage = defaultImage
+                }
+            }
+        } catch {
+            print("Erro ao gerar avatar padrão: \(error)")
+        }
     }
     
     private func statusColor(for status: AppointmentStatus) -> Color {

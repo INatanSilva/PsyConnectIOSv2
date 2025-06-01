@@ -121,23 +121,42 @@ class PatientService: ObservableObject {
             .order(by: "createdAt", descending: true)
             .getDocuments()
         
-        let appointments: [Appointment] = snapshot.documents.compactMap { document in
+        var appointments: [Appointment] = []
+        
+        for document in snapshot.documents {
             let data = document.data()
-            guard let doctorName = data["doctorName"] as? String,
+            guard let doctorId = data["doctorId"] as? String,
+                  let doctorName = data["doctorName"] as? String,
                   let date = (data["date"] as? Timestamp)?.dateValue(),
                   let time = data["time"] as? String,
                   let statusString = data["status"] as? String,
                   let status = AppointmentStatus(rawValue: statusString) else {
-                return nil
+                continue
             }
             
-            return Appointment(
+            // Busca informações adicionais do doutor
+            var doctorImageURL: String?
+            do {
+                let doctorDoc = try await db.collection("doutores").document(doctorId).getDocument()
+                if let doctorData = doctorDoc.data() {
+                    doctorImageURL = doctorData["profileImageURL"] as? String
+                }
+            } catch {
+                print("Erro ao buscar dados do doutor \(doctorId): \(error)")
+                // Continue mesmo se não conseguir buscar os dados do doutor
+            }
+            
+            let appointment = Appointment(
                 id: document.documentID,
+                doctorId: doctorId,
                 doctorName: doctorName,
+                doctorImageURL: doctorImageURL,
                 date: date,
                 time: time,
                 status: status
             )
+            
+            appointments.append(appointment)
         }
         
         await MainActor.run {

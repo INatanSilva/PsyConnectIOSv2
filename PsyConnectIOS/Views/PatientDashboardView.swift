@@ -417,32 +417,60 @@ struct AppointmentCard: View {
 
 struct PatientProfileView: View {
     @StateObject private var authService = FirebaseAuthService()
+    @StateObject private var userService = UserService()
     @State private var showError = false
     @State private var errorMessage = ""
+    @State private var showingEditProfile = false
+    @State private var newName = ""
     
     var body: some View {
         List {
             Section(header: Text("Informações Pessoais")) {
-                HStack {
-                    Image(systemName: "person.circle.fill")
-                        .resizable()
-                        .frame(width: 60, height: 60)
-                        .foregroundColor(.blue)
+                VStack(spacing: 16) {
+                    // Profile Image
+                    if userService.isLoading {
+                        ProgressView()
+                            .frame(width: 100, height: 100)
+                    } else {
+                        if let profileURL = userService.currentUser?.profileImageURL,
+                           let url = URL(string: profileURL) {
+                            AsyncImage(url: url) { image in
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                                    .frame(width: 100, height: 100)
+                                    .clipShape(Circle())
+                            } placeholder: {
+                                Image(systemName: "person.circle.fill")
+                                    .resizable()
+                                    .frame(width: 100, height: 100)
+                                    .foregroundColor(.blue)
+                            }
+                        } else {
+                            Image(systemName: "person.circle.fill")
+                                .resizable()
+                                .frame(width: 100, height: 100)
+                                .foregroundColor(.blue)
+                        }
+                    }
                     
-                    VStack(alignment: .leading) {
-                        Text("Nome do Paciente")
+                    // User Info
+                    VStack(alignment: .center, spacing: 4) {
+                        Text(userService.currentUser?.name ?? "Carregando...")
                             .font(.headline)
-                        Text("email@exemplo.com")
+                        Text(userService.currentUser?.email ?? "")
                             .font(.subheadline)
                             .foregroundColor(.gray)
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             }
             
             Section(header: Text("Configurações")) {
                 Button(action: {
-                    // Action for editing profile
+                    showingEditProfile = true
+                    newName = userService.currentUser?.name ?? ""
                 }) {
                     Label("Editar Perfil", systemImage: "pencil")
                 }
@@ -479,6 +507,25 @@ struct PatientProfileView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
+        }
+        .alert("Editar Nome", isPresented: $showingEditProfile) {
+            TextField("Nome", text: $newName)
+            Button("Cancelar", role: .cancel) { }
+            Button("Salvar") {
+                Task {
+                    do {
+                        try await userService.updateProfile(name: newName)
+                    } catch {
+                        errorMessage = error.localizedDescription
+                        showError = true
+                    }
+                }
+            }
+        } message: {
+            Text("Digite seu novo nome")
+        }
+        .onAppear {
+            userService.loadCurrentUser()
         }
     }
 }

@@ -39,6 +39,7 @@ struct Appointment: Identifiable {
 }
 
 enum AppointmentStatus: String {
+    case pending = "Aguardando Confirmação"
     case scheduled = "Agendada"
     case completed = "Concluída"
     case cancelled = "Cancelada"
@@ -56,54 +57,64 @@ struct PatientDashboardView: View {
             // Home Tab
             NavigationView {
                 ScrollView {
-                    VStack(spacing: 20) {
-                        // Online Doctors Section
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Doutores Disponíveis")
-                                .font(.title)
-                                .fontWeight(.bold)
-                                .padding(.horizontal)
-                            
-                            if patientService.onlineDoctors.isEmpty {
-                                Text("Nenhum doutor online no momento")
-                                    .foregroundColor(.gray)
-                                    .padding()
-                            } else {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 20) {
-                                        ForEach(patientService.onlineDoctors) { doctor in
-                                            DoctorCard(doctor: doctor)
-                                        }
-                                    }
+                    if isLoading {
+                        VStack {
+                            ProgressView()
+                                .padding()
+                            Text("Carregando doutores...")
+                                .foregroundColor(.gray)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        VStack(spacing: 20) {
+                            // Online Doctors Section
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Doutores Disponíveis")
+                                    .font(.title)
+                                    .fontWeight(.bold)
                                     .padding(.horizontal)
+                                
+                                if patientService.onlineDoctors.isEmpty {
+                                    Text("Nenhum doutor online no momento")
+                                        .foregroundColor(.gray)
+                                        .padding()
+                                } else {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        LazyHStack(spacing: 15) {
+                                            ForEach(patientService.onlineDoctors) { doctor in
+                                                DoctorCard(doctor: doctor)
+                                            }
+                                        }
+                                        .padding(.horizontal)
+                                    }
+                                    .frame(height: 300) // Adjusted height for the smaller cards
                                 }
-                                .frame(height: 420) // Height to accommodate the card + padding
                             }
-                        }
-                        
-                        // Upcoming Appointments
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Próximas Consultas")
-                                .font(.title)
-                                .fontWeight(.bold)
-                                .padding(.horizontal)
                             
-                            if patientService.appointments.isEmpty {
-                                Text("Nenhuma consulta agendada")
-                                    .foregroundColor(.gray)
-                                    .padding()
-                            } else {
-                                ForEach(patientService.appointments) { appointment in
-                                    AppointmentCard(appointment: appointment) {
-                                        Task {
-                                            await joinAppointment(appointment)
+                            // Upcoming Appointments
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Próximas Consultas")
+                                    .font(.title)
+                                    .fontWeight(.bold)
+                                    .padding(.horizontal)
+                                
+                                if patientService.appointments.isEmpty {
+                                    Text("Nenhuma consulta agendada")
+                                        .foregroundColor(.gray)
+                                        .padding()
+                                } else {
+                                    ForEach(patientService.appointments) { appointment in
+                                        AppointmentCard(appointment: appointment) {
+                                            Task {
+                                                await joinAppointment(appointment)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        .padding(.vertical)
                     }
-                    .padding(.vertical)
                 }
                 .navigationTitle("Dashboard")
                 .refreshable {
@@ -131,14 +142,31 @@ struct PatientDashboardView: View {
             // Appointments Tab
             NavigationView {
                 List {
-                    if patientService.appointments.isEmpty {
-                        Text("Nenhuma consulta agendada")
-                            .foregroundColor(.gray)
-                    } else {
-                        ForEach(patientService.appointments) { appointment in
-                            AppointmentCard(appointment: appointment) {
-                                Task {
-                                    await joinAppointment(appointment)
+                    Section(header: Text("Solicitações Pendentes")) {
+                        if patientService.appointments.filter({ $0.status == .pending }).isEmpty {
+                            Text("Nenhuma solicitação pendente")
+                                .foregroundColor(.gray)
+                        } else {
+                            ForEach(patientService.appointments.filter { $0.status == .pending }) { appointment in
+                                AppointmentCard(appointment: appointment) {
+                                    Task {
+                                        await joinAppointment(appointment)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    
+                    Section(header: Text("Consultas Agendadas")) {
+                        if patientService.appointments.filter({ $0.status == .scheduled }).isEmpty {
+                            Text("Nenhuma consulta agendada")
+                                .foregroundColor(.gray)
+                        } else {
+                            ForEach(patientService.appointments.filter { $0.status == .scheduled }) { appointment in
+                                AppointmentCard(appointment: appointment) {
+                                    Task {
+                                        await joinAppointment(appointment)
+                                    }
                                 }
                             }
                         }
@@ -165,6 +193,7 @@ struct PatientDashboardView: View {
             }
             .tag(2)
         }
+        .environmentObject(patientService)
     }
     
     private func loadData() async {
@@ -194,6 +223,8 @@ struct DoctorCard: View {
     @State private var profileImage: UIImage?
     @State private var isLoading = false
     @State private var showingConnectionAlert = false
+    @State private var errorMessage: String?
+    @EnvironmentObject private var patientService: PatientService
     
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -202,12 +233,12 @@ struct DoctorCard: View {
                 Image(uiImage: profileImage)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: 300, height: 400)
+                    .frame(width: 200, height: 280)
                     .clipped()
             } else {
                 Rectangle()
                     .fill(Color.gray.opacity(0.3))
-                    .frame(width: 300, height: 400)
+                    .frame(width: 200, height: 280)
             }
             
             // Gradient overlay
@@ -216,19 +247,19 @@ struct DoctorCard: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(width: 300, height: 400)
+            .frame(width: 200, height: 280)
             
             // Doctor Info
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(doctor.name)
-                            .font(.title2)
+                            .font(.headline)
                             .fontWeight(.bold)
                             .foregroundColor(.white)
                         
                         Text(doctor.specialty)
-                            .font(.subheadline)
+                            .font(.caption)
                             .foregroundColor(.white.opacity(0.8))
                     }
                     
@@ -237,10 +268,10 @@ struct DoctorCard: View {
                     // Online Status
                     Circle()
                         .fill(Color.green)
-                        .frame(width: 12, height: 12)
+                        .frame(width: 8, height: 8)
                         .overlay(
                             Circle()
-                                .stroke(Color.white, lineWidth: 2)
+                                .stroke(Color.white, lineWidth: 1)
                         )
                 }
                 
@@ -251,21 +282,22 @@ struct DoctorCard: View {
                     HStack {
                         Spacer()
                         Text("Conectar")
-                            .fontWeight(.semibold)
+                            .font(.subheadline)
+                            .fontWeight(.medium)
                         Spacer()
                     }
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 8)
                     .background(Color.blue)
                     .foregroundColor(.white)
-                    .cornerRadius(25)
+                    .cornerRadius(20)
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
             }
-            .padding(16)
+            .padding(12)
         }
-        .frame(width: 300, height: 400)
-        .cornerRadius(20)
-        .shadow(radius: 8)
+        .frame(width: 200, height: 280)
+        .cornerRadius(15)
+        .shadow(radius: 5)
         .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
             Button("Cancelar", role: .cancel) { }
             Button("Conectar") {
@@ -275,6 +307,15 @@ struct DoctorCard: View {
             }
         } message: {
             Text("Deseja enviar uma solicitação de consulta para \(doctor.name)?")
+        }
+        .alert("Erro", isPresented: .constant(errorMessage != nil)) {
+            Button("OK") {
+                errorMessage = nil
+            }
+        } message: {
+            if let errorMessage = errorMessage {
+                Text(errorMessage)
+            }
         }
         .onAppear {
             // Just get from cache, as images are pre-loaded
@@ -289,18 +330,19 @@ struct DoctorCard: View {
         isLoading = true
         do {
             let db = Firestore.firestore()
-            let requestData: [String: Any] = [
-                "doctorId": doctor.id,
-                "doctorName": doctor.name,
-                "patientId": Auth.auth().currentUser?.uid ?? "",
-                "status": "pending",
-                "createdAt": Timestamp(date: Date()),
-                "type": "connection_request"
-            ]
+            let currentUserId = Auth.auth().currentUser?.uid ?? ""
             
-            try await db.collection("connection_requests").addDocument(data: requestData)
+            // Get current user's name from Firestore
+            let userDoc = try await db.collection("users").document(currentUserId).getDocument()
+            guard let userData = userDoc.data(),
+                  let patientName = userData["name"] as? String else {
+                throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Não foi possível obter os dados do usuário"])
+            }
+            
+            try await patientService.sendConnectionRequest(to: doctor, patientName: patientName)
             print("Solicitação enviada com sucesso!")
         } catch {
+            errorMessage = "Erro ao enviar solicitação: \(error.localizedDescription)"
             print("Erro ao enviar solicitação: \(error.localizedDescription)")
         }
         isLoading = false
@@ -361,6 +403,8 @@ struct AppointmentCard: View {
     
     private func statusColor(for status: AppointmentStatus) -> Color {
         switch status {
+        case .pending:
+            return .orange
         case .scheduled:
             return .blue
         case .completed:

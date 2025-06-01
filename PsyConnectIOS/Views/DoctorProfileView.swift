@@ -125,7 +125,7 @@ struct DoctorProfileView: View {
             } else {
                 // If not in cache, load it
                 Task {
-                    await loadProfileImage()
+            await loadProfileImage()
                 }
             }
         }

@@ -216,6 +216,7 @@ struct ContentView: View {
         .accentColor(ColorTheme.primary)
         .task {
             await loadProfileImage(from: currentUser)
+            await doctorService.deleteAllCancelledRequestsForTesting()
             await doctorService.loadData()
             doctorService.setupRealtimeListener()
         }

@@ -10,6 +10,51 @@ class DoctorService: ObservableObject {
     
     private var db = Firestore.firestore()
     private var listener: ListenerRegistration?
+    private var processingRequests: Set<String> = []
+    
+    func deleteAllCancelledRequestsForTesting() async {
+        guard let doctorId = Auth.auth().currentUser?.uid else { return }
+        
+        do {
+            let snapshot = try await db.collection("appointments")
+                .whereField("doctorId", isEqualTo: doctorId)
+                .whereField("status", isEqualTo: "Cancelada")
+                .getDocuments()
+            
+            for document in snapshot.documents {
+                try await document.reference.delete()
+                print("🗑️ Consulta cancelada deletada: \(document.documentID)")
+            }
+            
+            print("🗑️ Limpeza total concluída: \(snapshot.documents.count) consultas canceladas removidas")
+        } catch {
+            print("🗑️ Erro na limpeza total: \(error.localizedDescription)")
+        }
+    }
+    
+    func cleanupCancelledRequests() async {
+        guard let doctorId = Auth.auth().currentUser?.uid else { return }
+        
+        do {
+            // Busca consultas canceladas antigas (mais de 1 dia)
+            let oneDayAgo = Date().addingTimeInterval(-24 * 60 * 60)
+            let snapshot = try await db.collection("appointments")
+                .whereField("doctorId", isEqualTo: doctorId)
+                .whereField("status", isEqualTo: "Cancelada")
+                .whereField("updatedAt", isLessThan: Timestamp(date: oneDayAgo))
+                .getDocuments()
+            
+            // Deleta consultas canceladas antigas
+            for document in snapshot.documents {
+                try await document.reference.delete()
+                print("🗑️ Consulta cancelada deletada: \(document.documentID)")
+            }
+            
+            print("🗑️ Limpeza concluída: \(snapshot.documents.count) consultas removidas")
+        } catch {
+            print("🗑️ Erro na limpeza: \(error.localizedDescription)")
+        }
+    }
     
     func loadData() async {
         guard let doctorId = Auth.auth().currentUser?.uid else { return }
@@ -19,16 +64,16 @@ class DoctorService: ObservableObject {
         }
         
         do {
-            // Busca todas as consultas do doutor
+            // Busca todas as consultas do doutor (exceto canceladas antigas)
             let snapshot = try await db.collection("appointments")
                 .whereField("doctorId", isEqualTo: doctorId)
                 .getDocuments()
             
-            print("Documentos encontrados para o doutor \(doctorId): \(snapshot.documents.count)")
+            print("🔥 Documentos encontrados para o doutor \(doctorId): \(snapshot.documents.count)")
             
             let requests = snapshot.documents.compactMap { document -> ConsultationRequest? in
                 let data = document.data()
-                print("Processando documento: \(data)")
+                print("🔥 Processando documento: \(data)")
                 
                 guard let patientId = data["patientId"] as? String,
                       let patientName = data["patientName"] as? String,
@@ -36,7 +81,7 @@ class DoctorService: ObservableObject {
                       let createdAt = (data["createdAt"] as? Timestamp)?.dateValue(),
                       let date = (data["date"] as? Timestamp)?.dateValue(),
                       let time = data["time"] as? String else {
-                    print("Dados inválidos no documento: \(data)")
+                    print("🔥 Dados inválidos no documento: \(data)")
                     return nil
                 }
                 
@@ -53,17 +98,28 @@ class DoctorService: ObservableObject {
             }
             
             await MainActor.run {
-                self.pendingRequests = requests.filter { $0.status == "Aguardando Confirmação" }
-                self.acceptedPatients = requests.filter { $0.status == "Agendada" }
+                // Filtra apenas consultas relevantes (não mostra canceladas na UI)
+                let activeRequests = requests.filter { $0.status != "Cancelada" }
+                
+                self.pendingRequests = activeRequests.filter { $0.status == "Aguardando Confirmação" }
+                self.acceptedPatients = activeRequests.filter { $0.status == "Agendada" }
                 self.isLoading = false
-                print("Dados carregados - Pendentes: \(self.pendingRequests.count), Aceitas: \(self.acceptedPatients.count)")
+                
+                print("🔥 Todos os status encontrados: \(requests.map { $0.status })")
+                print("🔥 Status ativos (sem canceladas): \(activeRequests.map { $0.status })")
+                print("🔥 Dados carregados - Pendentes: \(self.pendingRequests.count), Aceitas: \(self.acceptedPatients.count)")
+                
+                // Log detalhado das consultas pendentes
+                for request in self.pendingRequests {
+                    print("🔥 Consulta pendente: \(request.patientName) - Status: \(request.status)")
+                }
             }
         } catch {
             await MainActor.run {
                 self.errorMessage = error.localizedDescription
                 self.isLoading = false
             }
-            print("Erro ao carregar dados: \(error.localizedDescription)")
+            print("🔥 Erro ao carregar dados: \(error.localizedDescription)")
         }
     }
     
@@ -123,12 +179,23 @@ class DoctorService: ObservableObject {
     }
     
     func handleRequest(requestId: String, accept: Bool) async {
+        print("🔥 handleRequest chamado - requestId: \(requestId), accept: \(accept)")
+        
+        // Previne processamento múltiplo da mesma solicitação
+        if processingRequests.contains(requestId) {
+            print("🛑 Solicitação \(requestId) já está sendo processada. Ignorando...")
+            return
+        }
+        
+        processingRequests.insert(requestId)
+        
         await MainActor.run {
             isLoading = true
         }
         
         do {
             let status = accept ? "Agendada" : "Cancelada"
+            print("🔥 Status que será salvo: \(status)")
             
             // Atualiza o status da consulta
             try await db.collection("appointments")
@@ -138,7 +205,7 @@ class DoctorService: ObservableObject {
                     "updatedAt": Timestamp(date: Date())
                 ])
             
-            print("Consulta \(accept ? "aceita" : "recusada") com sucesso")
+            print("🔥 Consulta \(accept ? "aceita" : "recusada") com sucesso - Status salvo: \(status)")
             
             // Recarrega os dados
             await loadData()
@@ -148,8 +215,11 @@ class DoctorService: ObservableObject {
                 self.errorMessage = error.localizedDescription
                 self.isLoading = false
             }
-            print("Erro ao processar consulta: \(error.localizedDescription)")
+            print("🔥 Erro ao processar consulta: \(error.localizedDescription)")
         }
+        
+        // Remove da lista de processamento
+        processingRequests.remove(requestId)
     }
     
     func clearError() {

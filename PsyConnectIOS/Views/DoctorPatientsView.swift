@@ -81,6 +81,7 @@ struct DoctorPatientsView: View {
 struct RequestCard: View {
     let request: ConsultationRequest
     let onAction: (Bool) -> Void
+    @State private var isProcessing = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -101,29 +102,55 @@ struct RequestCard: View {
                         .foregroundColor(.gray)
                 }
                 Spacer()
+                
+                if isProcessing {
+                    ProgressView()
+                        .scaleEffect(0.8)
+                }
             }
             
-            HStack {
-                Button(action: { onAction(true) }) {
-                    Text("Aceitar")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.green)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
+            HStack(spacing: 12) {
+                Button(action: { 
+                    guard !isProcessing else { return }
+                    isProcessing = true
+                    print("🟢 Botão ACEITAR pressionado - passando true")
+                    onAction(true) 
+                }) {
+                    HStack {
+                        Spacer()
+                        Text("Aceitar")
+                            .fontWeight(.medium)
+                        Spacer()
+                    }
+                    .padding(.vertical, 12)
+                    .background(isProcessing ? Color.gray : Color.green)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
                 }
+                .disabled(isProcessing)
                 
-                Button(action: { onAction(false) }) {
-                    Text("Recusar")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.red)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
+                Button(action: { 
+                    guard !isProcessing else { return }
+                    isProcessing = true
+                    print("🔴 Botão RECUSAR pressionado - passando false")
+                    onAction(false) 
+                }) {
+                    HStack {
+                        Spacer()
+                        Text("Recusar")
+                            .fontWeight(.medium)
+                        Spacer()
+                    }
+                    .padding(.vertical, 12)
+                    .background(isProcessing ? Color.gray : Color.red)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
                 }
+                .disabled(isProcessing)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 8)
+        .padding(.horizontal, 4)
     }
 }
 

@@ -183,7 +183,16 @@ class PatientService: ObservableObject {
             "time": "A definir"
         ]
         
-        try await db.collection("connection_requests").addDocument(data: requestData)
-        try await db.collection("appointments").addDocument(data: appointmentData)
+        // Salva os dados em batch para garantir consistência
+        let batch = db.batch()
+        
+        let connectionRequestRef = db.collection("connection_requests").document()
+        batch.setData(requestData, forDocument: connectionRequestRef)
+        
+        let appointmentRef = db.collection("appointments").document()
+        batch.setData(appointmentData, forDocument: appointmentRef)
+        
+        try await batch.commit()
+        print("Solicitação e consulta pendente criadas com sucesso!")
     }
 } 

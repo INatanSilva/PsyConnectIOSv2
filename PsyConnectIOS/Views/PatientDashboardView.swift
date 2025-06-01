@@ -332,11 +332,11 @@ struct DoctorCard: View {
             let db = Firestore.firestore()
             let currentUserId = Auth.auth().currentUser?.uid ?? ""
             
-            // Get current user's name from Firestore
-            let userDoc = try await db.collection("users").document(currentUserId).getDocument()
+            // Get current user's name from Firestore (coleção "pacientes")
+            let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
             guard let userData = userDoc.data(),
                   let patientName = userData["name"] as? String else {
-                throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Não foi possível obter os dados do usuário"])
+                throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Não foi possível obter os dados do paciente"])
             }
             
             try await patientService.sendConnectionRequest(to: doctor, patientName: patientName)

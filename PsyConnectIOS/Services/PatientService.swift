@@ -160,39 +160,23 @@ class PatientService: ObservableObject {
     func sendConnectionRequest(to doctor: Doctor, patientName: String) async throws {
         let currentUserId = Auth.auth().currentUser?.uid ?? ""
         
-        // Create connection request
-        let requestData: [String: Any] = [
-            "doctorId": doctor.id,
-            "doctorName": doctor.name,
-            "patientId": currentUserId,
-            "patientName": patientName,
-            "status": "pending",
-            "createdAt": Timestamp(date: Date()),
-            "type": "connection_request"
-        ]
-        
-        // Create pending appointment
+        // Create pending appointment with the correct status
         let appointmentData: [String: Any] = [
             "doctorId": doctor.id,
             "doctorName": doctor.name,
             "patientId": currentUserId,
             "patientName": patientName,
-            "status": AppointmentStatus.pending.rawValue,
+            "status": "Aguardando Confirmação", // Status correto para solicitações pendentes
             "createdAt": Timestamp(date: Date()),
-            "date": Timestamp(date: Date()),
-            "time": "A definir"
+            "date": Timestamp(date: Date()), // Data atual como placeholder
+            "time": "A definir", // Horário a ser definido
+            "type": "consultation_request"
         ]
         
-        // Salva os dados em batch para garantir consistência
-        let batch = db.batch()
-        
-        let connectionRequestRef = db.collection("connection_requests").document()
-        batch.setData(requestData, forDocument: connectionRequestRef)
-        
+        // Salva apenas a consulta na coleção appointments
         let appointmentRef = db.collection("appointments").document()
-        batch.setData(appointmentData, forDocument: appointmentRef)
+        try await appointmentRef.setData(appointmentData)
         
-        try await batch.commit()
-        print("Solicitação e consulta pendente criadas com sucesso!")
+        print("Solicitação de consulta criada com sucesso com status 'Aguardando Confirmação'!")
     }
 } 

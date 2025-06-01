@@ -8,6 +8,7 @@
 import SwiftUI
 import FirebaseFirestore
 import FirebaseStorage
+import FirebaseAuth
 
 struct ContentView: View {
     let user: UserModel
@@ -16,9 +17,9 @@ struct ContentView: View {
     @State private var showProfile = false
     @State private var profileImage: UIImage?
     @State private var currentUser: UserModel
+    @StateObject private var doctorService = DoctorService()
     
     private let imageCache = NSCache<NSString, UIImage>()
-    private let maxRetries = 3
     
     init(user: UserModel) {
         self.user = user
@@ -29,72 +30,133 @@ struct ContentView: View {
         TabView(selection: $selectedTab) {
             // Dashboard View
             NavigationView {
-                VStack(spacing: 20) {
-                    // Header
-                    HStack {
-                        if currentUser.userType == .doctor {
-                            Text("Doutor, \(currentUser.name)")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .foregroundColor(ColorTheme.textPrimary)
-                        }
-                        Spacer()
-                        Button(action: {
-                            showProfile = true
-                        }) {
-                            if let profileImage = profileImage {
-                                Image(uiImage: profileImage)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 36, height: 36)
-                                    .clipShape(Circle())
-                            } else {
-                                Image(systemName: "person.circle.fill")
-                                    .font(.title)
-                                    .foregroundColor(ColorTheme.primary)
+                ScrollView {
+                    VStack(spacing: 20) {
+                        // Header
+                        HStack {
+                            if currentUser.userType == .doctor {
+                                Text("Doutor, \(currentUser.name)")
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(ColorTheme.textPrimary)
                             }
-                        }
-                        .sheet(isPresented: $showProfile, onDismiss: {
-                            Task {
-                                if let updatedUser = await fetchUpdatedUser() {
-                                    await MainActor.run {
-                                        currentUser = updatedUser
+                            Spacer()
+                            Button(action: {
+                                showProfile = true
+                            }) {
+                                if let profileImage = profileImage {
+                                    Image(uiImage: profileImage)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 36, height: 36)
+                                        .clipShape(Circle())
+                                } else {
+                                    Image(systemName: "person.circle.fill")
+                                        .font(.title)
+                                        .foregroundColor(ColorTheme.primary)
+                                }
+                            }
+                            .sheet(isPresented: $showProfile, onDismiss: {
+                                Task {
+                                    if let updatedUser = await fetchUpdatedUser() {
+                                        await MainActor.run {
+                                            currentUser = updatedUser
+                                        }
+                                        await loadProfileImage(from: updatedUser)
                                     }
-                                    await loadProfileImage(from: updatedUser)
                                 }
+                            }) {
+                                DoctorProfileView(user: currentUser)
                             }
-                        }) {
-                            DoctorProfileView(user: currentUser)
                         }
-                    }
-                    .padding()
-                    
-                    // Quick Stats
-                    HStack(spacing: 15) {
-                        StatCard(title: "Pacientes", value: "24", icon: "person.2.fill")
-                        StatCard(title: "Consultas", value: "8", icon: "calendar")
-                    }
-                    .padding(.horizontal)
-                    
-                    // Today's Schedule
-                    VStack(alignment: .leading) {
-                        Text("Agenda de Hoje")
-                            .font(.title2)
-                            .fontWeight(.semibold)
-                            .foregroundColor(ColorTheme.textPrimary)
-                            .padding(.horizontal)
+                        .padding()
                         
-                        ScrollView {
-                            VStack(spacing: 10) {
-                                ForEach(1...3, id: \.self) { _ in
-                                    SimpleAppointmentCard()
+                        // Quick Stats
+                        HStack(spacing: 15) {
+                            StatCard(
+                                title: "Pacientes", 
+                                value: "\(doctorService.acceptedPatients.count)", 
+                                icon: "person.2.fill"
+                            )
+                            StatCard(
+                                title: "Consultas", 
+                                value: "\(doctorService.pendingRequests.count)", 
+                                icon: "calendar"
+                            )
+                        }
+                        .padding(.horizontal)
+                        
+                        // Pending Requests Alert
+                        if !doctorService.pendingRequests.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Image(systemName: "bell.badge")
+                                        .foregroundColor(.orange)
+                                    Text("Novas Solicitações")
+                                        .font(.headline)
+                                        .foregroundColor(.orange)
+                                    Spacer()
+                                    Text("\(doctorService.pendingRequests.count)")
+                                        .font(.caption)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(.orange)
+                                        .foregroundColor(.white)
+                                        .clipShape(Capsule())
+                                }
+                                Text("Você tem \(doctorService.pendingRequests.count) solicitação(ões) de consulta aguardando aprovação")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                            .padding()
+                            .background(Color.orange.opacity(0.1))
+                            .cornerRadius(12)
+                            .padding(.horizontal)
+                        }
+                        
+                        // Today's Schedule
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Agenda de Hoje")
+                                    .font(.title2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(ColorTheme.textPrimary)
+                                Spacer()
+                                if doctorService.isLoading {
+                                    ProgressView()
+                                        .scaleEffect(0.8)
                                 }
                             }
                             .padding(.horizontal)
+                            
+                            if doctorService.acceptedPatients.isEmpty {
+                                VStack(spacing: 8) {
+                                    Image(systemName: "calendar")
+                                        .font(.title2)
+                                        .foregroundColor(.gray)
+                                    Text("Nenhuma consulta agendada para hoje")
+                                        .font(.subheadline)
+                                        .foregroundColor(.gray)
+                                        .multilineTextAlignment(.center)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(ColorTheme.cardBackground)
+                                .cornerRadius(12)
+                                .padding(.horizontal)
+                            } else {
+                                ForEach(doctorService.acceptedPatients.prefix(3)) { appointment in
+                                    RealAppointmentCard(appointment: appointment)
+                                        .padding(.horizontal)
+                                }
+                            }
                         }
+                        
+                        Spacer(minLength: 20)
                     }
-                    
-                    Spacer()
+                }
+                .refreshable {
+                    await doctorService.loadData()
                 }
                 .navigationBarHidden(true)
                 .background(ColorTheme.background)
@@ -106,22 +168,32 @@ struct ContentView: View {
             .tag(0)
             
             // Patients View
-            NavigationView {
-                Text("Lista de Pacientes")
-                    .navigationTitle("Pacientes")
-                    .foregroundColor(ColorTheme.textPrimary)
-            }
-            .tabItem {
-                Image(systemName: "person.2.fill")
-                Text("Pacientes")
-            }
-            .tag(1)
+            DoctorPatientsView()
+                .environmentObject(doctorService)
+                .tabItem {
+                    Image(systemName: "person.2.fill")
+                    Text("Pacientes")
+                }
+                .tag(1)
             
             // Schedule View
             NavigationView {
-                Text("Agenda")
-                    .navigationTitle("Agenda")
-                    .foregroundColor(ColorTheme.textPrimary)
+                List {
+                    Section(header: Text("Consultas Agendadas")) {
+                        if doctorService.acceptedPatients.isEmpty {
+                            Text("Nenhuma consulta agendada")
+                                .foregroundColor(.gray)
+                        } else {
+                            ForEach(doctorService.acceptedPatients) { appointment in
+                                RealAppointmentCard(appointment: appointment)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("Agenda")
+                .refreshable {
+                    await doctorService.loadData()
+                }
             }
             .tabItem {
                 Image(systemName: "calendar")
@@ -144,7 +216,10 @@ struct ContentView: View {
         .accentColor(ColorTheme.primary)
         .task {
             await loadProfileImage(from: currentUser)
+            await doctorService.loadData()
+            doctorService.setupRealtimeListener()
         }
+        .environmentObject(doctorService)
     }
     
     func fetchUpdatedUser() async -> UserModel? {
@@ -227,6 +302,7 @@ struct ContentView: View {
     }
 }
 
+// MARK: - Supporting Views
 struct StatCard: View {
     let title: String
     let value: String
@@ -253,14 +329,16 @@ struct StatCard: View {
     }
 }
 
-struct SimpleAppointmentCard: View {
+struct RealAppointmentCard: View {
+    let appointment: ConsultationRequest
+    
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("Maria Silva")
+                Text(appointment.patientName)
                     .font(.headline)
                     .foregroundColor(ColorTheme.textPrimary)
-                Text("Consulta Regular")
+                Text("Consulta")
                     .font(.subheadline)
                     .foregroundColor(ColorTheme.textSecondary)
             }
@@ -268,12 +346,16 @@ struct SimpleAppointmentCard: View {
             Spacer()
             
             VStack(alignment: .trailing) {
-                Text("14:00")
-                    .font(.headline)
-                    .foregroundColor(ColorTheme.textPrimary)
-                Text("45 min")
-                    .font(.caption)
-                    .foregroundColor(ColorTheme.textSecondary)
+                if let time = appointment.time {
+                    Text(time)
+                        .font(.headline)
+                        .foregroundColor(ColorTheme.textPrimary)
+                }
+                if let date = appointment.date {
+                    Text(date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption)
+                        .foregroundColor(ColorTheme.textSecondary)
+                }
             }
         }
         .padding()

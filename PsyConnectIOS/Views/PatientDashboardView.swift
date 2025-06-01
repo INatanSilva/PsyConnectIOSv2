@@ -1,5 +1,7 @@
 import SwiftUI
 import FirebaseStorage
+import FirebaseFirestore
+import FirebaseAuth
 
 // MARK: - Image Cache Manager
 class ImageCacheManager {
@@ -57,8 +59,8 @@ struct PatientDashboardView: View {
                     VStack(spacing: 20) {
                         // Online Doctors Section
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Doutores Online")
-                                .font(.title2)
+                            Text("Doutores Disponíveis")
+                                .font(.title)
                                 .fontWeight(.bold)
                                 .padding(.horizontal)
                             
@@ -68,20 +70,21 @@ struct PatientDashboardView: View {
                                     .padding()
                             } else {
                                 ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 15) {
+                                    LazyHStack(spacing: 20) {
                                         ForEach(patientService.onlineDoctors) { doctor in
                                             DoctorCard(doctor: doctor)
                                         }
                                     }
                                     .padding(.horizontal)
                                 }
+                                .frame(height: 420) // Height to accommodate the card + padding
                             }
                         }
                         
                         // Upcoming Appointments
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Próximas Consultas")
-                                .font(.title2)
+                                .font(.title)
                                 .fontWeight(.bold)
                                 .padding(.horizontal)
                             
@@ -189,47 +192,90 @@ struct PatientDashboardView: View {
 struct DoctorCard: View {
     let doctor: Doctor
     @State private var profileImage: UIImage?
+    @State private var isLoading = false
+    @State private var showingConnectionAlert = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Doctor Image
+        ZStack(alignment: .bottom) {
+            // Background Image
             if let profileImage = profileImage {
                 Image(uiImage: profileImage)
                     .resizable()
-                    .scaledToFill()
-                    .frame(width: 60, height: 60)
-                    .clipShape(Circle())
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 300, height: 400)
+                    .clipped()
             } else {
-                Image(systemName: "person.circle.fill")
-                    .resizable()
-                    .frame(width: 60, height: 60)
-                    .foregroundColor(.blue)
+                Rectangle()
+                    .fill(Color.gray.opacity(0.3))
+                    .frame(width: 300, height: 400)
             }
             
+            // Gradient overlay
+            LinearGradient(
+                gradient: Gradient(colors: [.clear, .black.opacity(0.7)]),
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(width: 300, height: 400)
+            
             // Doctor Info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(doctor.name)
-                    .font(.headline)
-                Text(doctor.specialty)
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                
-                // Online Status
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(doctor.name)
+                            .font(.title2)
+                            .fontWeight(.bold)
+                            .foregroundColor(.white)
+                        
+                        Text(doctor.specialty)
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    
+                    Spacer()
+                    
+                    // Online Status
                     Circle()
                         .fill(Color.green)
-                        .frame(width: 8, height: 8)
-                    Text("Online")
-                        .font(.caption)
-                        .foregroundColor(.green)
+                        .frame(width: 12, height: 12)
+                        .overlay(
+                            Circle()
+                                .stroke(Color.white, lineWidth: 2)
+                        )
+                }
+                
+                // Connect Button
+                Button(action: {
+                    showingConnectionAlert = true
+                }) {
+                    HStack {
+                        Spacer()
+                        Text("Conectar")
+                            .fontWeight(.semibold)
+                        Spacer()
+                    }
+                    .padding(.vertical, 12)
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(25)
+                }
+                .padding(.top, 8)
+            }
+            .padding(16)
+        }
+        .frame(width: 300, height: 400)
+        .cornerRadius(20)
+        .shadow(radius: 8)
+        .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
+            Button("Cancelar", role: .cancel) { }
+            Button("Conectar") {
+                Task {
+                    await sendConnectionRequest()
                 }
             }
+        } message: {
+            Text("Deseja enviar uma solicitação de consulta para \(doctor.name)?")
         }
-        .padding()
-        .frame(width: 160)
-        .background(Color(.systemBackground))
-        .cornerRadius(12)
-        .shadow(radius: 2)
         .onAppear {
             // Just get from cache, as images are pre-loaded
             if let urlString = doctor.profileImageURL,
@@ -237,6 +283,27 @@ struct DoctorCard: View {
                 profileImage = cachedImage
             }
         }
+    }
+    
+    private func sendConnectionRequest() async {
+        isLoading = true
+        do {
+            let db = Firestore.firestore()
+            let requestData: [String: Any] = [
+                "doctorId": doctor.id,
+                "doctorName": doctor.name,
+                "patientId": Auth.auth().currentUser?.uid ?? "",
+                "status": "pending",
+                "createdAt": Timestamp(date: Date()),
+                "type": "connection_request"
+            ]
+            
+            try await db.collection("connection_requests").addDocument(data: requestData)
+            print("Solicitação enviada com sucesso!")
+        } catch {
+            print("Erro ao enviar solicitação: \(error.localizedDescription)")
+        }
+        isLoading = false
     }
 }
 

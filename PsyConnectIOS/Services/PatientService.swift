@@ -6,6 +6,7 @@ import UIKit
 
 class PatientService: ObservableObject {
     @Published var onlineDoctors: [Doctor] = []
+    @Published var allDoctors: [Doctor] = []
     @Published var appointments: [Appointment] = []
     private let db = Firestore.firestore()
     private let imageCache = ImageCacheManager.shared
@@ -110,6 +111,51 @@ class PatientService: ObservableObject {
                     print("Erro ao gerar avatar padrão para doutor \(doctorId): \(error.localizedDescription)")
                 }
             }
+        }
+    }
+    
+    func fetchAllDoctors() async throws {
+        print("Iniciando busca por todos os doutores...")
+        
+        do {
+            var doctors: [Doctor] = []
+            
+            // Tenta primeiro na coleção "doctors"
+            let snapshotDoctors = try await db.collection("doctors").getDocuments()
+            
+            print("Documentos encontrados em 'doctors': \(snapshotDoctors.documents.count)")
+            
+            if snapshotDoctors.documents.isEmpty {
+                // Se não encontrou em "doctors", tenta em "doutores"
+                print("Tentando buscar na coleção 'doutores'...")
+                let snapshotDoutores = try await db.collection("doutores").getDocuments()
+                
+                print("Documentos encontrados em 'doutores': \(snapshotDoutores.documents.count)")
+                doctors = snapshotDoutores.documents.compactMap { processDoctor(document: $0) }
+            } else {
+                doctors = snapshotDoctors.documents.compactMap { processDoctor(document: $0) }
+            }
+            
+            // Ordena os doutores por nome
+            doctors.sort { $0.name < $1.name }
+            
+            print("Total de doutores processados: \(doctors.count)")
+            
+            // Pré-carrega as imagens
+            for doctor in doctors {
+                if let urlString = doctor.profileImageURL {
+                    await preloadImage(for: doctor.id, urlString: urlString)
+                }
+            }
+            
+            await MainActor.run {
+                self.allDoctors = doctors
+                print("Todos os doutores atualizados na UI: \(self.allDoctors.count)")
+            }
+            
+        } catch {
+            print("❌ Erro ao buscar todos os doutores: \(error.localizedDescription)")
+            throw error
         }
     }
     

@@ -71,10 +71,22 @@ struct PatientDashboardView: View {
                         VStack(spacing: 20) {
                             // Online Doctors Section
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("Doutores Disponíveis")
-                                    .font(.title)
-                                    .fontWeight(.bold)
-                                    .padding(.horizontal)
+                                HStack {
+                                    Text("Doutores Disponíveis")
+                                        .font(.title)
+                                        .fontWeight(.bold)
+                                    
+                                    Spacer()
+                                    
+                                    Button(action: {
+                                        selectedTab = 3 // Switch to All Doctors tab
+                                    }) {
+                                        Image(systemName: "arrow.right.circle.fill")
+                                            .font(.title2)
+                                            .foregroundColor(.blue)
+                                    }
+                                }
+                                .padding(.horizontal)
                                 
                                 if patientService.onlineDoctors.isEmpty {
                                     Text("Nenhum doutor online no momento")
@@ -306,6 +318,16 @@ struct PatientDashboardView: View {
                 Text("Consultas")
             }
             .tag(1)
+            
+            // All Doctors Tab
+            NavigationView {
+                AllDoctorsView()
+            }
+            .tabItem {
+                Image(systemName: "person.3.fill")
+                Text("Doutores")
+            }
+            .tag(3)
             
             // Profile Tab
             NavigationView {
@@ -754,6 +776,276 @@ struct PatientProfileView: View {
         }
         .onAppear {
             userService.loadCurrentUser()
+        }
+    }
+}
+
+// MARK: - All Doctors View
+struct AllDoctorsView: View {
+    @StateObject private var patientService = PatientService()
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var searchText = ""
+    @State private var selectedSpecialty = "Todas"
+    
+    let specialties = ["Todas", "Psicologia", "Psiquiatria", "Terapia", "Neuropsicologia", "Psicoterapia"]
+    
+    var filteredDoctors: [Doctor] {
+        let doctors = patientService.allDoctors
+        
+        var filtered = doctors
+        
+        // Filter by search text
+        if !searchText.isEmpty {
+            filtered = filtered.filter { doctor in
+                doctor.name.localizedCaseInsensitiveContains(searchText) ||
+                doctor.specialty.localizedCaseInsensitiveContains(searchText)
+            }
+        }
+        
+        // Filter by specialty
+        if selectedSpecialty != "Todas" {
+            filtered = filtered.filter { $0.specialty == selectedSpecialty }
+        }
+        
+        return filtered
+    }
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            // Search and Filter Bar
+            VStack(spacing: 12) {
+                // Search Bar
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(.gray)
+                    
+                    TextField("Buscar doutores...", text: $searchText)
+                        .textFieldStyle(PlainTextFieldStyle())
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color(.systemGray6))
+                .cornerRadius(10)
+                
+                // Specialty Filter
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(specialties, id: \.self) { specialty in
+                            Button(action: {
+                                selectedSpecialty = specialty
+                            }) {
+                                Text(specialty)
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(selectedSpecialty == specialty ? Color.blue : Color(.systemGray5))
+                                    .foregroundColor(selectedSpecialty == specialty ? .white : .primary)
+                                    .cornerRadius(15)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+            }
+            .padding()
+            .background(Color(.systemBackground))
+            
+            // Doctors List
+            if isLoading {
+                VStack {
+                    ProgressView()
+                        .padding()
+                    Text("Carregando doutores...")
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if filteredDoctors.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "person.3")
+                        .font(.system(size: 50))
+                        .foregroundColor(.gray.opacity(0.6))
+                    
+                    Text("Nenhum doutor encontrado")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    
+                    Text("Tente ajustar sua busca ou filtros")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: [
+                        GridItem(.flexible()),
+                        GridItem(.flexible())
+                    ], spacing: 16) {
+                        ForEach(filteredDoctors) { doctor in
+                            AllDoctorsCard(doctor: doctor)
+                        }
+                    }
+                    .padding()
+                }
+            }
+        }
+        .navigationTitle("Todos os Doutores")
+        .navigationBarTitleDisplayMode(.large)
+        .refreshable {
+            await loadAllDoctors()
+        }
+        .task {
+            await loadAllDoctors()
+        }
+        .alert("Erro", isPresented: .constant(errorMessage != nil)) {
+            Button("OK") {
+                errorMessage = nil
+            }
+        } message: {
+            if let errorMessage = errorMessage {
+                Text(errorMessage)
+            }
+        }
+    }
+    
+    private func loadAllDoctors() async {
+        isLoading = true
+        do {
+            try await patientService.fetchAllDoctors()
+        } catch {
+            errorMessage = "Erro ao carregar doutores: \(error.localizedDescription)"
+        }
+        isLoading = false
+    }
+}
+
+// MARK: - All Doctors Card
+struct AllDoctorsCard: View {
+    let doctor: Doctor
+    @State private var profileImage: UIImage?
+    @State private var showingConnectionAlert = false
+    @State private var errorMessage: String?
+    @EnvironmentObject private var patientService: PatientService
+    
+    var body: some View {
+        VStack(spacing: 12) {
+            // Profile Image
+            ZStack {
+                if let profileImage = profileImage {
+                    Image(uiImage: profileImage)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Image(systemName: "person.circle.fill")
+                        .resizable()
+                        .foregroundColor(.blue)
+                }
+            }
+            .frame(width: 80, height: 80)
+            .clipShape(Circle())
+            .overlay(
+                Circle()
+                    .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+            )
+            
+            // Doctor Info
+            VStack(spacing: 4) {
+                Text(doctor.name)
+                    .font(.headline)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.center)
+                
+                Text(doctor.specialty)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                
+                // Online Status
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(doctor.isOnline ? Color.green : Color.gray)
+                        .frame(width: 6, height: 6)
+                    
+                    Text(doctor.isOnline ? "Online" : "Offline")
+                        .font(.caption2)
+                        .foregroundColor(doctor.isOnline ? .green : .gray)
+                }
+            }
+            
+            // Connect Button
+            Button(action: {
+                showingConnectionAlert = true
+            }) {
+                HStack(spacing: 4) {
+                    Image(systemName: "person.badge.plus")
+                        .font(.caption)
+                    Text("Conectar")
+                        .font(.caption)
+                        .fontWeight(.medium)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(doctor.isOnline ? Color.blue : Color.gray)
+                .foregroundColor(.white)
+                .cornerRadius(15)
+            }
+            .disabled(!doctor.isOnline)
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .gray.opacity(0.1), radius: 4, x: 0, y: 2)
+        )
+        .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
+            Button("Cancelar", role: .cancel) { }
+            Button("Conectar") {
+                Task {
+                    await sendConnectionRequest()
+                }
+            }
+        } message: {
+            Text("Deseja enviar uma solicitação de consulta para \(doctor.name)?")
+        }
+        .alert("Erro", isPresented: .constant(errorMessage != nil)) {
+            Button("OK") {
+                errorMessage = nil
+            }
+        } message: {
+            if let errorMessage = errorMessage {
+                Text(errorMessage)
+            }
+        }
+        .onAppear {
+            loadProfileImage()
+        }
+    }
+    
+    private func loadProfileImage() {
+        if let urlString = doctor.profileImageURL,
+           let cachedImage = ImageCacheManager.shared.getImage(for: urlString) {
+            profileImage = cachedImage
+        }
+    }
+    
+    private func sendConnectionRequest() async {
+        do {
+            let db = Firestore.firestore()
+            let currentUserId = Auth.auth().currentUser?.uid ?? ""
+            
+            let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
+            guard let userData = userDoc.data(),
+                  let patientName = userData["name"] as? String else {
+                throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Não foi possível obter os dados do paciente"])
+            }
+            
+            try await patientService.sendConnectionRequest(to: doctor, patientName: patientName)
+        } catch {
+            errorMessage = "Erro ao enviar solicitação: \(error.localizedDescription)"
         }
     }
 }

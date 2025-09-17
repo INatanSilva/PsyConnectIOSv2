@@ -156,30 +156,98 @@ struct RequestCard: View {
 
 struct AcceptedPatientCard: View {
     let patient: ConsultationRequest
+    @EnvironmentObject private var callService: CallService
+    @State private var isInitiatingCall = false
+    @State private var showCallView = false
+    @State private var currentCallId: String?
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(patient.patientName)
-                .font(.headline)
-            if let date = patient.date {
-                Text("Data: \(date.formatted(date: .long, time: .omitted))")
-                    .font(.subheadline)
-            }
-            if let time = patient.time {
-                Text("Horário: \(time)")
-                    .font(.subheadline)
-            }
-            Text("Aceito em: \(patient.createdAt.formatted())")
-                .font(.caption)
-                .foregroundColor(.gray)
-            
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Status: \(patient.status)", systemImage: "checkmark.circle.fill")
-                    .foregroundColor(.green)
-                    .font(.caption)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(patient.patientName)
+                        .font(.headline)
+                    if let date = patient.date {
+                        Text("Data: \(date.formatted(date: .long, time: .omitted))")
+                            .font(.subheadline)
+                    }
+                    if let time = patient.time {
+                        Text("Horário: \(time)")
+                            .font(.subheadline)
+                    }
+                    Text("Aceito em: \(patient.createdAt.formatted())")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                    
+                    HStack {
+                        Label("Status: \(patient.status)", systemImage: "checkmark.circle.fill")
+                            .foregroundColor(.green)
+                            .font(.caption)
+                    }
+                }
+                
+                Spacer()
+                
+                // Call button
+                Button(action: {
+                    initiateCall()
+                }) {
+                    HStack(spacing: 4) {
+                        if isInitiatingCall {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                                .foregroundColor(.white)
+                        } else {
+                            Image(systemName: "video.fill")
+                                .font(.system(size: 16))
+                        }
+                        Text("Ligar")
+                            .font(.caption)
+                            .fontWeight(.medium)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.blue)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                }
+                .disabled(isInitiatingCall)
             }
         }
         .padding(.vertical, 4)
+        .fullScreenCover(isPresented: $showCallView) {
+            if let callId = currentCallId {
+                CallView(
+                    callId: callId,
+                    isInitiator: true,
+                    patientName: patient.patientName
+                )
+            }
+        }
+    }
+    
+    private func initiateCall() {
+        isInitiatingCall = true
+        
+        Task {
+            do {
+                let callId = try await callService.initiateCall(
+                    to: patient.patientId,
+                    patientName: patient.patientName
+                )
+                
+                await MainActor.run {
+                    currentCallId = callId
+                    showCallView = true
+                    isInitiatingCall = false
+                }
+            } catch {
+                await MainActor.run {
+                    isInitiatingCall = false
+                    print("Error initiating call: \(error)")
+                }
+            }
+        }
     }
 }
 

@@ -679,17 +679,17 @@ struct AppointmentCard: View {
                     .font(.caption)
                     .foregroundColor(.orange)
             } else if appointment.status == .scheduled {
-                HStack(spacing: 8) {
+                VStack(spacing: 8) {
                     Button(action: onJoin) {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 6) {
                             Image(systemName: "video.fill")
                                 .font(.caption)
                             Text("Entrar")
                                 .font(.caption)
                                 .fontWeight(.medium)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
                         .background(Color.blue)
                         .foregroundColor(.white)
                         .cornerRadius(20)
@@ -698,17 +698,27 @@ struct AppointmentCard: View {
                     .buttonStyle(BorderlessButtonStyle())
 
                     if showActions {
-                        Button(action: { showChat = true }) {
-                            Image(systemName: "bubble.left.and.bubble.right.fill")
-                                .foregroundColor(.blue)
-                        }
-                        .buttonStyle(BorderlessButtonStyle())
+                        HStack(spacing: 8) {
+                            Button(action: { showChat = true }) {
+                                Image(systemName: "bubble.left.and.bubble.right.fill")
+                                    .foregroundColor(.blue)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.blue.opacity(0.1))
+                                    .cornerRadius(14)
+                            }
+                            .buttonStyle(BorderlessButtonStyle())
 
-                        Button(action: { showNote = true }) {
-                            Image(systemName: "note.text")
-                                .foregroundColor(.green)
+                            Button(action: { showNote = true }) {
+                                Image(systemName: "note.text")
+                                    .foregroundColor(.green)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.green.opacity(0.1))
+                                    .cornerRadius(14)
+                            }
+                            .buttonStyle(BorderlessButtonStyle())
                         }
-                        .buttonStyle(BorderlessButtonStyle())
                     }
                 }
             }

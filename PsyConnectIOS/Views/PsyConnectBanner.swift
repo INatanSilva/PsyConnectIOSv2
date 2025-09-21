@@ -73,7 +73,6 @@ struct PsyConnectBanner: View {
                 // CTA Button
                 Button(action: {
                     onFindHelp?()
-
                 }) {
                     Text("Encontrar ajuda")
                         .font(.body)

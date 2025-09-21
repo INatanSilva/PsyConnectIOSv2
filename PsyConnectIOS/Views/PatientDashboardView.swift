@@ -2,6 +2,7 @@ import SwiftUI
 import FirebaseStorage
 import FirebaseFirestore
 import FirebaseAuth
+import UIKit
 
 // MARK: - Image Cache Manager
 class ImageCacheManager {

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UIKit
 import FirebaseFirestore
 import FirebaseStorage
 import FirebaseAuth
@@ -331,6 +332,7 @@ struct StatCard: View {
 struct RealAppointmentCard: View {
     let appointment: ConsultationRequest
     @State private var patientImage: UIImage?
+    private let storage = Storage.storage()
     
     var body: some View {
         HStack(spacing: 12) {
@@ -409,18 +411,55 @@ struct RealAppointmentCard: View {
                 .fill(ColorTheme.cardBackground)
                 .shadow(color: .gray.opacity(0.1), radius: 8, x: 0, y: 2)
         )
-        .onAppear {
-            loadPatientImage()
-        }
+        .onAppear { loadPatientImage() }
     }
     
     private func loadPatientImage() {
-        // Gera um avatar padrão para o paciente
-        Task {
-            await generateDefaultAvatar()
-        }
+        Task { await fetchPatientImage() }
     }
     
+    private func fetchPatientImage() async {
+        // 1) Tenta Storage: profile_images/{patientId}.jpg
+        let imageRef = storage.reference().child("profile_images/\(appointment.patientId).jpg")
+        do {
+            let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
+            if let image = UIImage(data: data) {
+                await MainActor.run { self.patientImage = image }
+                return
+            }
+        } catch {
+            // Continua para tentar via URL em Firestore
+        }
+
+        // 2) Busca URL no Firestore (coleção 'pacientes' com fallback 'patients')
+        let db = Firestore.firestore()
+        var urlString: String?
+        do {
+            let doc = try await db.collection("pacientes").document(appointment.patientId).getDocument()
+            if let data = doc.data() { urlString = data["profileImageURL"] as? String }
+            if urlString == nil {
+                let doc2 = try await db.collection("patients").document(appointment.patientId).getDocument()
+                if let data2 = doc2.data() { urlString = data2["profileImageURL"] as? String }
+            }
+        } catch {
+            // Ignora e vai para avatar padrão
+        }
+        if let urlString = urlString, let url = URL(string: urlString) {
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run { self.patientImage = image }
+                    return
+                }
+            } catch {
+                // Continua para avatar padrão
+            }
+        }
+
+        // 3) Fallback: avatar padrão
+        await generateDefaultAvatar()
+    }
+
     private func generateDefaultAvatar() async {
         let patientName = appointment.patientName.replacingOccurrences(of: " ", with: "+")
         guard let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(patientName)&size=200&background=28A745&color=fff&bold=true") else { return }

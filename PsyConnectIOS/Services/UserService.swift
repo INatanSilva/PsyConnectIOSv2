@@ -101,20 +101,20 @@ class UserService: ObservableObject {
             }
         }
     }
-    
-    func updateProfileImage(urlString: String) async throws {
-        guard let userId = Auth.auth().currentUser?.uid else {
-            throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Usuário não autenticado"])
-        }
-        let collection = currentUser?.type == "doctor" ? "doctors" : "pacientes"
-        try await db.collection(collection).document(userId).updateData([
-            "profileImageURL": urlString
-        ])
-        await MainActor.run {
-            if var user = self.currentUser {
-                user.profileImageURL = urlString
-                self.currentUser = user
-            }
-        }
-    }
-}
+
+	func updateProfileImage(urlString: String) async throws {
+		guard let userId = Auth.auth().currentUser?.uid else {
+			throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Usuário não autenticado"])
+		}
+		let collection = currentUser?.type == "doctor" ? "doctors" : "pacientes"
+		try await db.collection(collection).document(userId).updateData([
+			"profileImageURL": urlString
+		])
+		await MainActor.run {
+			if var user = self.currentUser {
+				user.profileImageURL = urlString
+				self.currentUser = user
+			}
+		}
+	}
+} 

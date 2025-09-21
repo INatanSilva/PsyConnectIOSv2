@@ -6,7 +6,7 @@ struct SharedPatientNoteView: View {
     let doctorName: String
     
     init(doctorId: String, patientId: String, doctorName: String) {
-        _viewModel = StateObject(wrappedValue: PatientNoteViewModel(doctorId: doctorId, patientId: patientId))
+        _viewModel = StateObject(wrappedValue: PatientNoteViewModel(doctorId: doctorId, patientId: patientId, readOnlySharedForPatient: true))
         self.doctorName = doctorName
     }
     
@@ -35,6 +35,8 @@ struct SharedPatientNoteView: View {
                 }
             } else if let error = viewModel.errorMessage {
                 Text(error).foregroundColor(.red)
+            } else {
+                ContentUnavailableView("Carregando anotações", systemImage: "note.text", description: Text("Aguarde enquanto buscamos o laudo do doutor."))
             }
         }
         .navigationTitle("Laudo de \(doctorName)")

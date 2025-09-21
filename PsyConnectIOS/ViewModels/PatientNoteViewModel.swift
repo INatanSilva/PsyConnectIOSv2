@@ -9,16 +9,23 @@ class PatientNoteViewModel: ObservableObject {
 	private let notesService = NotesService()
 	let doctorId: String
 	let patientId: String
+	let readOnlySharedForPatient: Bool
 
-	init(doctorId: String, patientId: String) {
+	init(doctorId: String, patientId: String, readOnlySharedForPatient: Bool = false) {
 		self.doctorId = doctorId
 		self.patientId = patientId
+		self.readOnlySharedForPatient = readOnlySharedForPatient
 	}
 
 	func load() async {
 		isLoading = true
 		do {
-			let loaded = try await notesService.loadOrCreateNote(doctorId: doctorId, patientId: patientId)
+			let loaded: PatientNote
+			if readOnlySharedForPatient {
+				loaded = try await notesService.loadSharedNoteForPatient(doctorId: doctorId, patientId: patientId)
+			} else {
+				loaded = try await notesService.loadOrCreateNote(doctorId: doctorId, patientId: patientId)
+			}
 			self.note = loaded
 			isLoading = false
 		} catch {

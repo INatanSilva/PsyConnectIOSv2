@@ -6,9 +6,10 @@
 //
 
 import Foundation
-import FirebaseFirestore
-import FirebaseAuth
+@preconcurrency import FirebaseFirestore
+@preconcurrency import FirebaseAuth
 
+@MainActor
 class CallService: ObservableObject {
     private let db = Firestore.firestore()
     @Published var activeCalls: [Call] = []
@@ -45,10 +46,8 @@ class CallService: ObservableObject {
         
         try await db.collection("calls").document(callId).setData(call.toDictionary())
         
-        // Add to active calls
-        DispatchQueue.main.async {
-            self.activeCalls.append(call)
-        }
+        // Add to active calls (MainActor)
+        self.activeCalls.append(call)
         
         return callId
     }
@@ -60,12 +59,10 @@ class CallService: ObservableObject {
         ])
         
         // Move from incoming to active calls
-        DispatchQueue.main.async {
-            if let index = self.incomingCalls.firstIndex(where: { $0.id == callId }) {
-                var call = self.incomingCalls.remove(at: index)
-                call.status = .answered
-                self.activeCalls.append(call)
-            }
+        if let index = self.incomingCalls.firstIndex(where: { $0.id == callId }) {
+            var call = self.incomingCalls.remove(at: index)
+            call.status = .answered
+            self.activeCalls.append(call)
         }
     }
     
@@ -76,9 +73,7 @@ class CallService: ObservableObject {
         ])
         
         // Remove from active calls
-        DispatchQueue.main.async {
-            self.activeCalls.removeAll { $0.id == callId }
-        }
+        self.activeCalls.removeAll { $0.id == callId }
     }
     
     func rejectCall(_ callId: String) async throws {
@@ -88,9 +83,7 @@ class CallService: ObservableObject {
         ])
         
         // Remove from incoming calls
-        DispatchQueue.main.async {
-            self.incomingCalls.removeAll { $0.id == callId }
-        }
+        self.incomingCalls.removeAll { $0.id == callId }
     }
     
     // MARK: - Private Methods
@@ -114,7 +107,7 @@ class CallService: ObservableObject {
                     try? Call(from: document.data(), id: document.documentID)
                 } ?? []
                 
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     self.activeCalls = calls.filter { $0.status == .answered }
                 }
             }
@@ -135,7 +128,7 @@ class CallService: ObservableObject {
                     try? Call(from: document.data(), id: document.documentID)
                 } ?? []
                 
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     self.incomingCalls = calls
                 }
             }

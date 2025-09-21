@@ -1,17 +1,20 @@
 import Foundation
-import FirebaseAuth
+@preconcurrency import FirebaseAuth
 import FirebaseCore
-import FirebaseFirestore
+@preconcurrency import FirebaseFirestore
+import UIKit
 
+@MainActor
 class FirebaseAuthService: ObservableObject {
     @Published var user: FirebaseAuth.User?
     @Published var isAuthenticated = false
     private let db = Firestore.firestore()
+    private var authListenerHandle: AuthStateDidChangeListenerHandle?
     
     init() {
         // Listen for auth state changes
-        Auth.auth().addStateDidChangeListener { [weak self] _, user in
-            DispatchQueue.main.async {
+        authListenerHandle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
+            Task { @MainActor in
                 self?.user = user
                 self?.isAuthenticated = user != nil
             }
@@ -27,6 +30,9 @@ class FirebaseAuthService: ObservableObject {
     }
     
     deinit {
+        if let handle = authListenerHandle {
+            Auth.auth().removeStateDidChangeListener(handle)
+        }
         NotificationCenter.default.removeObserver(self)
     }
     
@@ -44,10 +50,8 @@ class FirebaseAuthService: ObservableObject {
             print("User created in Firebase Auth with ID: \(result.user.uid)")
             
             // Set the user immediately after creation
-            DispatchQueue.main.async {
-                self.user = result.user
-                self.isAuthenticated = true
-            }
+            self.user = result.user
+            self.isAuthenticated = true
             
             let userModel = UserModel(
                 id: result.user.uid,
@@ -89,10 +93,8 @@ class FirebaseAuthService: ObservableObject {
             print("User signed in with Firebase Auth: \(result.user.uid)")
             
             // Set the user immediately after sign in
-            DispatchQueue.main.async {
-                self.user = result.user
-                self.isAuthenticated = true
-            }
+            self.user = result.user
+            self.isAuthenticated = true
             
             // Get user data from Firestore
             if let userData = try await getUserData() {
@@ -101,11 +103,9 @@ class FirebaseAuthService: ObservableObject {
             } else {
                 print("No user data found in Firestore")
                 // If no user data is found, sign out the user
-                try await Auth.auth().signOut()
-                DispatchQueue.main.async {
-                    self.user = nil
-                    self.isAuthenticated = false
-                }
+                try Auth.auth().signOut()
+                self.user = nil
+                self.isAuthenticated = false
                 throw NSError(domain: "FirebaseAuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "No user data found in Firestore"])
             }
             
@@ -118,10 +118,8 @@ class FirebaseAuthService: ObservableObject {
     func signOut() throws {
         do {
             try Auth.auth().signOut()
-            DispatchQueue.main.async {
-                self.user = nil
-                self.isAuthenticated = false
-            }
+            self.user = nil
+            self.isAuthenticated = false
         } catch {
             print("Error signing out: \(error.localizedDescription)")
             throw error

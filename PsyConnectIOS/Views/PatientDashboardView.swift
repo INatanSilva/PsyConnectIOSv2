@@ -28,6 +28,7 @@ struct Doctor: Identifiable {
     let specialty: String
     let isOnline: Bool
     let profileImageURL: String?
+    let priceEurCents: Int?
 }
 
 struct Appointment: Identifiable {
@@ -42,6 +43,7 @@ struct Appointment: Identifiable {
 
 enum AppointmentStatus: String {
     case pending = "Aguardando Confirmação"
+    case paid = "Pago"
     case scheduled = "Agendada"
     case completed = "Concluída"
     case cancelled = "Cancelada"
@@ -69,6 +71,27 @@ struct PatientDashboardView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         VStack(spacing: 20) {
+                            // Awaiting Confirmation Banner
+                            if patientService.appointments.contains(where: { $0.status == .paid || $0.status == .pending }) {
+                                HStack(alignment: .center, spacing: 12) {
+                                    Image(systemName: "hourglass.circle.fill")
+                                        .foregroundColor(.orange)
+                                        .font(.system(size: 22))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Pagamento recebido, aguardando confirmação")
+                                            .font(.subheadline)
+                                            .fontWeight(.semibold)
+                                        Text("O doutor precisa aceitar sua solicitação para concluir o agendamento.")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                }
+                                .padding(12)
+                                .background(Color.orange.opacity(0.1))
+                                .cornerRadius(12)
+                                .padding(.horizontal)
+                            }
                             // Online Doctors Section
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
@@ -208,7 +231,7 @@ struct PatientDashboardView: View {
                                 
                                 Spacer()
                                 
-                                let pendingCount = patientService.appointments.filter({ $0.status == .pending }).count
+                                let pendingCount = patientService.appointments.filter({ $0.status == .pending || $0.status == .paid }).count
                                 if pendingCount > 0 {
                                     Text("\(pendingCount)")
                                         .font(.caption)
@@ -222,7 +245,7 @@ struct PatientDashboardView: View {
                             }
                             .padding(.horizontal)
                             
-                            if patientService.appointments.filter({ $0.status == .pending }).isEmpty {
+                            if patientService.appointments.filter({ $0.status == .pending || $0.status == .paid }).isEmpty {
                                 VStack(spacing: 8) {
                                     Image(systemName: "clock.badge")
                                         .font(.system(size: 30))
@@ -240,7 +263,15 @@ struct PatientDashboardView: View {
                                 .padding(.horizontal)
                             } else {
                                 LazyVStack(spacing: 12) {
-                                    ForEach(patientService.appointments.filter { $0.status == .pending }) { appointment in
+                                    ForEach(patientService.appointments
+                                        .filter { $0.status == .pending || $0.status == .paid }
+                                        .sorted(by: { (a, b) in
+                                            // Ordena: Pago primeiro, depois pendente
+                                            if a.status == .paid && b.status != .paid { return true }
+                                            if b.status == .paid && a.status != .paid { return false }
+                                            return a.date < b.date
+                                        })
+                                    ) { appointment in
                                         AppointmentCard(appointment: appointment) {
                                             Task {
                                                 await joinAppointment(appointment)
@@ -345,9 +376,10 @@ struct PatientDashboardView: View {
     private func loadData() async {
         isLoading = true
         do {
-            async let doctorsTask = patientService.fetchOnlineDoctors()
-            async let appointmentsTask = patientService.fetchAppointments()
-            try await (doctorsTask, appointmentsTask)
+            async let doctorsTask: Void = patientService.fetchOnlineDoctors()
+            async let appointmentsTask: Void = patientService.fetchAppointments()
+            try await doctorsTask
+            try await appointmentsTask
         } catch {
             errorMessage = "Erro ao carregar dados: \(error.localizedDescription)"
         }
@@ -370,7 +402,10 @@ struct DoctorCard: View {
     @State private var isLoading = false
     @State private var showingConnectionAlert = false
     @State private var errorMessage: String?
+    @State private var showAwaitingConfirmation = false
     @EnvironmentObject private var patientService: PatientService
+    @State private var showCheckout = false
+    @State private var checkoutURL: URL?
     
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -421,13 +456,27 @@ struct DoctorCard: View {
                         )
                 }
                 
+                if let price = doctor.priceEurCents {
+                    HStack {
+                        Spacer()
+                        Text(formatPrice(priceInCents: price))
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.5))
+                            .cornerRadius(10)
+                    }
+                }
+                
                 // Connect Button
                 Button(action: {
                     showingConnectionAlert = true
                 }) {
                     HStack {
                         Spacer()
-                        Text("Conectar")
+                        Text("Agendar e Pagar")
                             .font(.subheadline)
                             .fontWeight(.medium)
                         Spacer()
@@ -448,11 +497,29 @@ struct DoctorCard: View {
             Button("Cancelar", role: .cancel) { }
             Button("Conectar") {
                 Task {
-                    await sendConnectionRequest()
+                    await PaymentManager.shared.presentPaymentSheet(doctorId: doctor.id, doctorName: doctor.name) { paymentIntentId, amountCents in
+                        Task {
+                            do {
+                                let db = Firestore.firestore()
+                                let currentUserId = Auth.auth().currentUser?.uid ?? ""
+                                let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
+                                let patientName = (userDoc.data()? ["name"] as? String) ?? "Paciente"
+                                try await patientService.createPaidAppointment(doctor: doctor, patientName: patientName, paymentIntentId: paymentIntentId, amountEurCents: amountCents)
+                                await MainActor.run { showAwaitingConfirmation = true }
+                            } catch {
+                                errorMessage = "Erro ao registrar consulta paga: \(error.localizedDescription)"
+                            }
+                        }
+                    }
                 }
             }
         } message: {
-            Text("Deseja enviar uma solicitação de consulta para \(doctor.name)?")
+            Text("Você fará o pagamento da consulta agora. Deseja continuar?")
+        }
+        .alert("Solicitação enviada", isPresented: $showAwaitingConfirmation) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("Pagamento confirmado. Aguarde a confirmação do doutor.")
         }
         .alert("Erro", isPresented: .constant(errorMessage != nil)) {
             Button("OK") {
@@ -470,28 +537,57 @@ struct DoctorCard: View {
                 profileImage = cachedImage
             }
         }
+        .sheet(isPresented: $showCheckout) {
+            if let url = checkoutURL {
+                SafariWebView(url: url)
+            }
+        }
     }
     
-    private func sendConnectionRequest() async {
+    private func startCheckoutFlow() async {
         isLoading = true
+        defer { isLoading = false }
         do {
             let db = Firestore.firestore()
-            let currentUserId = Auth.auth().currentUser?.uid ?? ""
-            
-            // Get current user's name from Firestore (coleção "pacientes")
-            let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
-            guard let userData = userDoc.data(),
-                  let patientName = userData["name"] as? String else {
-                throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Não foi possível obter os dados do paciente"])
+            // Carrega dados do doutor para pagamento
+            let doc = try await db.collection("doutores").document(doctor.id).getDocument()
+            guard let data = doc.data(),
+                  let providerAccountId = data["stripeAccountId"] as? String,
+                  let priceCents = (data["priceEurCents"] as? Int) ?? (data["priceEurCents"] as? Double).map({ Int($0) })
+            else {
+                errorMessage = "Doutor sem Stripe Account ID ou preço definido."
+                return
             }
-            
-            try await patientService.sendConnectionRequest(to: doctor, patientName: patientName)
-            print("Solicitação enviada com sucesso!")
+            // Define URLs de retorno simples
+            let successUrl = "https://example.com/success"
+            let cancelUrl = "https://example.com/cancel"
+            // Taxa da plataforma (ex.: 12%)
+            let platformFee = Int(Double(priceCents) * 0.12)
+            let url = try await StripeService.shared.createCheckoutSession(
+                amountInCents: priceCents,
+                currency: "eur",
+                providerAccountId: providerAccountId,
+                platformFeeInCents: platformFee,
+                successUrl: successUrl,
+                cancelUrl: cancelUrl,
+                appointmentId: nil
+            )
+            await MainActor.run {
+                checkoutURL = url
+                showCheckout = true
+            }
         } catch {
-            errorMessage = "Erro ao enviar solicitação: \(error.localizedDescription)"
-            print("Erro ao enviar solicitação: \(error.localizedDescription)")
+            errorMessage = "Erro ao iniciar pagamento: \(error.localizedDescription)"
         }
-        isLoading = false
+    }
+
+    private func formatPrice(priceInCents: Int) -> String {
+        let euros = Double(priceInCents) / 100.0
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "EUR"
+        formatter.locale = Locale(identifier: "pt_PT")
+        return formatter.string(from: NSNumber(value: euros)) ?? String(format: "€%.2f", euros)
     }
 }
 
@@ -564,7 +660,11 @@ struct AppointmentCard: View {
             Spacer()
             
             // Botão de Ação
-            if appointment.status == .scheduled {
+            if appointment.status == .paid {
+                Text("Aguardando confirmação do doutor")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+            } else if appointment.status == .scheduled {
                 Button(action: onJoin) {
                     HStack(spacing: 4) {
                         Image(systemName: "video.fill")
@@ -661,7 +761,18 @@ struct AppointmentCard: View {
             return .green
         case .cancelled:
             return .red
+        case.paid:
+            return.purple
         }
+    }
+
+    private func formatPrice(priceInCents: Int) -> String {
+        let euros = Double(priceInCents) / 100.0
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "EUR"
+        formatter.locale = Locale(identifier: "pt_PT")
+        return formatter.string(from: NSNumber(value: euros)) ?? String(format: "€%.2f", euros)
     }
 }
 
@@ -964,6 +1075,13 @@ struct AllDoctorsCard: View {
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                 
+                if let price = doctor.priceEurCents {
+                    Text(formatPrice(priceInCents: price))
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                }
+                
                 // Online Status
                 HStack(spacing: 4) {
                     Circle()
@@ -1048,8 +1166,17 @@ struct AllDoctorsCard: View {
             errorMessage = "Erro ao enviar solicitação: \(error.localizedDescription)"
         }
     }
+    
+    private func formatPrice(priceInCents: Int) -> String {
+        let euros = Double(priceInCents) / 100.0
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "EUR"
+        formatter.locale = Locale(identifier: "pt_PT")
+        return formatter.string(from: NSNumber(value: euros)) ?? String(format: "€%.2f", euros)
+    }
 }
 
 #Preview {
     PatientDashboardView()
-} 
+}

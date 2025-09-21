@@ -65,12 +65,20 @@ class PatientService: ObservableObject {
         let data = document.data()
         print("Processando dados do doutor: \(data)")
         
+        var priceCents: Int?
+        if let value = data["priceEurCents"] as? Int {
+            priceCents = value
+        } else if let value = data["priceEurCents"] as? Double {
+            priceCents = Int(value)
+        }
+
         let doctor = Doctor(
             id: document.documentID,
             name: data["name"] as? String ?? "",
             specialty: data["specialty"] as? String ?? "",
             isOnline: data["isOnline"] as? Bool ?? false,
-            profileImageURL: data["profileImageURL"] as? String
+            profileImageURL: data["profileImageURL"] as? String,
+            priceEurCents: priceCents
         )
         
         print("Doutor processado: \(doctor.name)")
@@ -225,23 +233,31 @@ class PatientService: ObservableObject {
     func sendConnectionRequest(to doctor: Doctor, patientName: String) async throws {
         let currentUserId = Auth.auth().currentUser?.uid ?? ""
         
-        // Create pending appointment with the correct status
+        // Agora, pagamento deve ocorrer antes da criação da consulta.
+        // Aqui apenas retorna sem criar nada. O fluxo de pagamento criará o appointment.
+        print("Fluxo atualizado: pagamento deve ocorrer antes. Nenhuma consulta criada nesta etapa.")
+    }
+
+    // Cria consulta já marcada como paga, liberando para o doutor aceitar
+    func createPaidAppointment(doctor: Doctor, patientName: String, paymentIntentId: String, amountEurCents: Int) async throws {
+        let currentUserId = Auth.auth().currentUser?.uid ?? ""
         let appointmentData: [String: Any] = [
             "doctorId": doctor.id,
             "doctorName": doctor.name,
             "patientId": currentUserId,
             "patientName": patientName,
-            "status": "Aguardando Confirmação", // Status correto para solicitações pendentes
+            "status": "Pago", // novo status intermediário
             "createdAt": Timestamp(date: Date()),
-            "date": Timestamp(date: Date()), // Data atual como placeholder
-            "time": "A definir", // Horário a ser definido
-            "type": "consultation_request"
+            "date": Timestamp(date: Date()),
+            "time": "A definir",
+            "type": "consultation_request",
+            "payment": [
+                "paymentIntentId": paymentIntentId,
+                "amountEurCents": amountEurCents,
+                "currency": "EUR",
+                "status": "succeeded"
+            ]
         ]
-        
-        // Salva apenas a consulta na coleção appointments
-        let appointmentRef = db.collection("appointments").document()
-        try await appointmentRef.setData(appointmentData)
-        
-        print("Solicitação de consulta criada com sucesso com status 'Aguardando Confirmação'!")
+        try await db.collection("appointments").addDocument(data: appointmentData)
     }
 } 

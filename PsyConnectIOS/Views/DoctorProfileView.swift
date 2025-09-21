@@ -14,6 +14,10 @@ struct DoctorProfileView: View {
     @State private var profileImage: UIImage?
     @State private var isLoading = false
     @State private var currentUser: UserModel
+    @State private var showOnboarding = false
+    @State private var onboardingURL: URL?
+    @State private var priceText: String = ""
+    @State private var stripeAccountId: String = ""
     
     private let storageService = StorageService()
     private let db = Firestore.firestore()
@@ -61,6 +65,11 @@ struct DoctorProfileView: View {
             
             Section(header: Text("Configurações")) {
                 Button(action: {
+                    Task { await startStripeOnboarding() }
+                }) {
+                    Label("Configurar Recebimentos", systemImage: "creditcard")
+                }
+                Button(action: {
                     // Action for editing profile
                 }) {
                     Label("Editar Perfil", systemImage: "pencil")
@@ -85,6 +94,40 @@ struct DoctorProfileView: View {
                 }
             }
             
+            Section(header: Text("Financeiro")) {
+                HStack {
+                    Text("Preço da consulta (EUR)")
+                    Spacer()
+                    TextField("0,00", text: $priceText)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 100)
+                }
+                
+                Button(action: {
+                    Task {
+                        await savePrice()
+                    }
+                }) {
+                    Label("Salvar Preço", systemImage: "tray.and.arrow.down")
+                }
+
+                HStack {
+                    Text("Stripe Account ID")
+                    Spacer()
+                    TextField("acct_...", text: $stripeAccountId)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 220)
+                }
+                Button(action: {
+                    Task { await saveStripeAccountId() }
+                }) {
+                    Label("Salvar Conta Stripe", systemImage: "tray.and.arrow.down.fill")
+                }
+            }
+            
             Section {
                 Button(action: {
                     do {
@@ -104,6 +147,11 @@ struct DoctorProfileView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
+        }
+        .sheet(isPresented: $showOnboarding) {
+            if let url = onboardingURL {
+                SafariWebView(url: url)
+            }
         }
         .onChange(of: selectedItem) { newItem in
             Task {
@@ -128,9 +176,42 @@ struct DoctorProfileView: View {
             await loadProfileImage()
                 }
             }
+            Task {
+                await loadPrice()
+            }
+            Task {
+                await loadStripeAccountId()
+            }
         }
     }
     
+    private func startStripeOnboarding() async {
+        do {
+            let existingId = stripeAccountId.trimmingCharacters(in: .whitespacesAndNewlines)
+            let response = try await StripeService.shared.createOnboardingLink(
+                providerId: currentUser.id,
+                email: currentUser.email,
+                existingAccountId: existingId.isEmpty ? nil : existingId
+            )
+            // Salva o accountId imediatamente
+            try await db.collection("doutores")
+                .document(currentUser.id)
+                .setData(["stripeAccountId": response.accountId], merge: true)
+            await MainActor.run {
+                stripeAccountId = response.accountId
+            }
+            await MainActor.run {
+                onboardingURL = URL(string: response.url)
+                showOnboarding = onboardingURL != nil
+            }
+        } catch {
+            await MainActor.run {
+                errorMessage = "Erro ao iniciar onboarding: \(error.localizedDescription)"
+                showError = true
+            }
+        }
+    }
+
     private func loadProfileImage() async {
         guard let urlString = currentUser.profileImageURL else {
             print("URL da imagem não encontrada")
@@ -183,6 +264,36 @@ struct DoctorProfileView: View {
         }
     }
     
+    private func loadStripeAccountId() async {
+        do {
+            let doc = try await db.collection("doutores").document(currentUser.id).getDocument()
+            if let data = doc.data(), let acct = data["stripeAccountId"] as? String {
+                await MainActor.run { stripeAccountId = acct }
+            }
+        } catch {
+            print("Erro ao carregar Stripe Account ID: \(error)")
+        }
+    }
+
+    private func saveStripeAccountId() async {
+        let acct = stripeAccountId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard acct.hasPrefix("acct_") else {
+            await MainActor.run {
+                errorMessage = "Account ID inválido. Deve começar com 'acct_'"
+                showError = true
+            }
+            return
+        }
+        do {
+            try await db.collection("doutores").document(currentUser.id).setData(["stripeAccountId": acct], merge: true)
+        } catch {
+            await MainActor.run {
+                errorMessage = "Erro ao salvar Account ID: \(error.localizedDescription)"
+                showError = true
+            }
+        }
+    }
+
     private func updateOnlineStatus(_ isOnline: Bool) {
         Task {
             do {
@@ -196,6 +307,56 @@ struct DoctorProfileView: View {
         }
     }
     
+    private func loadPrice() async {
+        do {
+            let doc = try await db.collection("doutores").document(currentUser.id).getDocument()
+            if let data = doc.data() {
+                if let cents = data["priceEurCents"] as? Int {
+                    await MainActor.run {
+                        priceText = formatEurosFromCents(cents)
+                    }
+                } else if let centsDouble = data["priceEurCents"] as? Double {
+                    await MainActor.run {
+                        priceText = formatEurosFromCents(Int(centsDouble))
+                    }
+                }
+            }
+        } catch {
+            print("Erro ao carregar preço: \(error)")
+        }
+    }
+
+    private func savePrice() async {
+        do {
+            let cents = try parseCents(from: priceText)
+            try await db.collection("doutores")
+                .document(currentUser.id)
+                .setData(["priceEurCents": cents], merge: true)
+        } catch {
+            await MainActor.run {
+                errorMessage = "Erro ao salvar preço: \(error.localizedDescription)"
+                showError = true
+            }
+        }
+    }
+
+    private func parseCents(from text: String) throws -> Int {
+        // Accept comma or dot as decimal separator
+        let sanitized = text.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Double(sanitized) else {
+            throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Valor inválido"])
+        }
+        return Int((value * 100.0).rounded())
+    }
+
+    private func formatEurosFromCents(_ cents: Int) -> String {
+        let euros = Double(cents) / 100.0
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "EUR"
+        formatter.locale = Locale(identifier: "pt_PT")
+        return formatter.string(from: NSNumber(value: euros)) ?? String(format: "€%.2f", euros)
+    }
     private func uploadProfileImage(_ image: UIImage) async {
         isLoading = true
         do {

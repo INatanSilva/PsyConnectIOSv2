@@ -101,7 +101,8 @@ class DoctorService: ObservableObject {
                 // Filtra apenas consultas relevantes (não mostra canceladas na UI)
                 let activeRequests = requests.filter { $0.status != "Cancelada" }
                 
-                self.pendingRequests = activeRequests.filter { $0.status == "Aguardando Confirmação" }
+                // Agora pendências visíveis ao doutor incluem consultas com status "Pago"
+                self.pendingRequests = activeRequests.filter { $0.status == "Pago" || $0.status == "Aguardando Confirmação" }
                 self.acceptedPatients = activeRequests.filter { $0.status == "Agendada" }
                 self.isLoading = false
                 

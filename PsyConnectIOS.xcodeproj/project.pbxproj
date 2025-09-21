@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA8836222E7FA3D400EB6087 /* StripePaymentSheet in Frameworks */ = {isa = PBXBuildFile; productRef = FA8836212E7FA3D400EB6087 /* StripePaymentSheet */; };
 		FACD0BC42DEB700B008B402E /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = FACD0BC32DEB700B008B402E /* FirebaseStorage */; };
 		FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */; };
 		FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCD2DE7BEAC00DDD26D /* FirebaseCore */; };
@@ -64,6 +65,7 @@
 				FAD20BD82DE7C10700DDD26D /* FirebaseDatabase in Frameworks */,
 				FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */,
 				FACD0BC42DEB700B008B402E /* FirebaseStorage in Frameworks */,
+				FA8836222E7FA3D400EB6087 /* StripePaymentSheet in Frameworks */,
 				FAD20BDA2DE7C10700DDD26D /* FirebaseFirestore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -130,6 +132,7 @@
 				FAD20BD72DE7C10700DDD26D /* FirebaseDatabase */,
 				FAD20BD92DE7C10700DDD26D /* FirebaseFirestore */,
 				FACD0BC32DEB700B008B402E /* FirebaseStorage */,
+				FA8836212E7FA3D400EB6087 /* StripePaymentSheet */,
 			);
 			productName = PsyConnectIOS;
 			productReference = FA30A04D2DE6726400F84AB0 /* PsyConnectIOS.app */;
@@ -215,6 +218,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				FA8836202E7FA3D400EB6087 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = FA30A04E2DE6726400F84AB0 /* Products */;
@@ -418,14 +422,14 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Precisamos acessar sua câmera para chamadas de vídeo.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Precisamos acessar seu microfone para chamadas de áudio.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Precisamos acessar sua galeria para capturar imagens.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Precisamos acessar sua câmera para chamadas de vídeo.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Precisamos acessar seu microfone para chamadas de áudio.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Precisamos acessar sua galeria para capturar imagens.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -448,14 +452,14 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Precisamos acessar sua câmera para chamadas de vídeo.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Precisamos acessar seu microfone para chamadas de áudio.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Precisamos acessar sua galeria para capturar imagens.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Precisamos acessar sua câmera para chamadas de vídeo.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Precisamos acessar seu microfone para chamadas de áudio.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Precisamos acessar sua galeria para capturar imagens.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -579,6 +583,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		FA8836202E7FA3D400EB6087 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stripe/stripe-ios-spm";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 24.23.3;
+			};
+		};
 		FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
@@ -590,6 +602,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		FA8836212E7FA3D400EB6087 /* StripePaymentSheet */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FA8836202E7FA3D400EB6087 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */;
+			productName = StripePaymentSheet;
+		};
 		FACD0BC32DEB700B008B402E /* FirebaseStorage */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;

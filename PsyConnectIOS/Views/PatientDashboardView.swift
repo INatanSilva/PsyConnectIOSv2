@@ -128,6 +128,10 @@ struct PatientDashboardView: View {
                                 }
                             }
                             
+                            // Banner
+                            PsyConnectBanner()
+                                .padding(.horizontal)
+
                             // Upcoming Appointments
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack {
@@ -179,8 +183,8 @@ struct PatientDashboardView: View {
                                     .padding(.horizontal)
                                 } else {
                                     LazyVStack(spacing: 12) {
-                                        ForEach(patientService.appointments) { appointment in
-                                            AppointmentCard(appointment: appointment) {
+                                        ForEach(Array(patientService.appointments.prefix(3))) { appointment in
+                                            AppointmentCard(appointment: appointment, showActions: false) {
                                                 Task {
                                                     await joinAppointment(appointment)
                                                 }
@@ -272,7 +276,7 @@ struct PatientDashboardView: View {
                                             return a.date < b.date
                                         })
                                     ) { appointment in
-                                        AppointmentCard(appointment: appointment) {
+                                        AppointmentCard(appointment: appointment, showActions: true) {
                                             Task {
                                                 await joinAppointment(appointment)
                                             }
@@ -326,7 +330,7 @@ struct PatientDashboardView: View {
                             } else {
                                 LazyVStack(spacing: 12) {
                                     ForEach(patientService.appointments.filter { $0.status == .scheduled }) { appointment in
-                                        AppointmentCard(appointment: appointment) {
+                                        AppointmentCard(appointment: appointment, showActions: true) {
                                             Task {
                                                 await joinAppointment(appointment)
                                             }
@@ -359,6 +363,16 @@ struct PatientDashboardView: View {
                 Text("Doutores")
             }
             .tag(3)
+
+            // Notes Tab (Patient)
+            NavigationView {
+                PatientNotesListView()
+            }
+            .tabItem {
+                Image(systemName: "note.text")
+                Text("Anotações")
+            }
+            .tag(4)
             
             // Profile Tab
             NavigationView {
@@ -593,12 +607,14 @@ struct DoctorCard: View {
 
 struct AppointmentCard: View {
     let appointment: Appointment
+    var showActions: Bool = true
     let onJoin: () -> Void
     @State private var doctorImage: UIImage?
-    
+    @State private var showChat = false
+    @State private var showNote = false
+
     var body: some View {
         HStack(spacing: 12) {
-            // Avatar do Doutor
             Group {
                 if let doctorImage = doctorImage {
                     Image(uiImage: doctorImage)
@@ -616,14 +632,13 @@ struct AppointmentCard: View {
                 Circle()
                     .stroke(Color.gray.opacity(0.3), lineWidth: 1)
             )
-            
-            // Informações da Consulta
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(appointment.doctorName)
                     .font(.headline)
                     .fontWeight(.semibold)
                     .foregroundColor(.primary)
-                
+
                 HStack(spacing: 4) {
                     Image(systemName: "calendar")
                         .font(.caption)
@@ -632,7 +647,7 @@ struct AppointmentCard: View {
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
-                
+
                 HStack(spacing: 4) {
                     Image(systemName: "clock")
                         .font(.caption)
@@ -641,8 +656,7 @@ struct AppointmentCard: View {
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
-                
-                // Status Badge
+
                 HStack {
                     Text(appointment.status.rawValue)
                         .font(.caption)
@@ -652,127 +666,131 @@ struct AppointmentCard: View {
                         .background(statusColor(for: appointment.status).opacity(0.2))
                         .foregroundColor(statusColor(for: appointment.status))
                         .cornerRadius(8)
-                    
                     Spacer()
                 }
             }
-            
+
             Spacer()
-            
-            // Botão de Ação
+
             if appointment.status == .paid {
                 Text("Aguardando confirmação do doutor")
                     .font(.caption)
                     .foregroundColor(.orange)
             } else if appointment.status == .scheduled {
-                Button(action: onJoin) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "video.fill")
-                            .font(.caption)
-                        Text("Entrar")
-                            .font(.caption)
-                            .fontWeight(.medium)
+                HStack(spacing: 8) {
+                    Button(action: onJoin) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "video.fill")
+                                .font(.caption)
+                            Text("Entrar")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.blue)
+                        .foregroundColor(.white)
+                        .cornerRadius(20)
+                        .shadow(color: .blue.opacity(0.3), radius: 2, x: 0, y: 1)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.blue)
-                    .foregroundColor(.white)
-                    .cornerRadius(20)
-                    .shadow(color: .blue.opacity(0.3), radius: 2, x: 0, y: 1)
+                    .buttonStyle(BorderlessButtonStyle())
+
+                    if showActions {
+                        Button(action: { showChat = true }) {
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .foregroundColor(.blue)
+                        }
+                        .buttonStyle(BorderlessButtonStyle())
+
+                        Button(action: { showNote = true }) {
+                            Image(systemName: "note.text")
+                                .foregroundColor(.green)
+                        }
+                        .buttonStyle(BorderlessButtonStyle())
+                    }
                 }
-                .buttonStyle(PlainButtonStyle())
             }
         }
+        .background(
+            Group {
+                NavigationLink(
+                    destination: ChatView(
+                        doctorId: appointment.doctorId,
+                        patientId: Auth.auth().currentUser?.uid ?? "",
+                        appointmentId: appointment.id,
+                        doctorName: appointment.doctorName,
+                        patientName: nil,
+                        otherDisplayName: appointment.doctorName
+                    ),
+                    isActive: $showChat
+                ) { EmptyView() }
+                NavigationLink(
+                    destination: SharedPatientNoteView(
+                        doctorId: appointment.doctorId,
+                        patientId: Auth.auth().currentUser?.uid ?? "",
+                        doctorName: appointment.doctorName
+                    ),
+                    isActive: $showNote
+                ) { EmptyView() }
+            }
+        )
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 16)
                 .fill(Color(.systemBackground))
                 .shadow(color: .gray.opacity(0.1), radius: 8, x: 0, y: 2)
         )
-        .onAppear {
-            loadDoctorImage()
-        }
+        .onAppear { loadDoctorImage() }
     }
-    
+
     private func loadDoctorImage() {
-        // Primeiro verifica o cache
         if let imageURL = appointment.doctorImageURL,
            let cachedImage = ImageCacheManager.shared.getImage(for: imageURL) {
             doctorImage = cachedImage
             return
         }
-        
-        // Se não estiver em cache, tenta carregar do Firebase
-        Task {
-            await loadDoctorImageFromFirebase()
-        }
+        Task { await loadDoctorImageFromFirebase() }
     }
-    
+
     private func loadDoctorImageFromFirebase() async {
         guard let imageURL = appointment.doctorImageURL else { return }
-        
         let storage = Storage.storage()
         let imageRef = storage.reference().child("profile_images/\(appointment.doctorId).jpg")
-        
         do {
             let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
             if let image = UIImage(data: data) {
-                // Salva no cache
                 ImageCacheManager.shared.setImage(image, for: imageURL)
-                
-                await MainActor.run {
-                    doctorImage = image
-                }
+                await MainActor.run { doctorImage = image }
             }
         } catch {
-            // Se falhar, tenta gerar um avatar padrão
             await generateDefaultAvatar()
         }
     }
-    
+
     private func generateDefaultAvatar() async {
         let doctorName = appointment.doctorName.replacingOccurrences(of: " ", with: "+")
         guard let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(doctorName)&size=200&background=007AFF&color=fff&bold=true") else { return }
-        
         do {
             let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
             if let defaultImage = UIImage(data: data) {
-                // Salva no cache
                 if let imageURL = appointment.doctorImageURL {
                     ImageCacheManager.shared.setImage(defaultImage, for: imageURL)
                 }
-                
-                await MainActor.run {
-                    doctorImage = defaultImage
-                }
+                await MainActor.run { doctorImage = defaultImage }
             }
         } catch {
             print("Erro ao gerar avatar padrão: \(error)")
         }
     }
-    
+
     private func statusColor(for status: AppointmentStatus) -> Color {
         switch status {
-        case .pending:
-            return .orange
-        case .scheduled:
-            return .blue
-        case .completed:
-            return .green
-        case .cancelled:
-            return .red
-        case.paid:
-            return.purple
+        case .pending: return .orange
+        case .scheduled: return .blue
+        case .completed: return .green
+        case .cancelled: return .red
+        case .paid: return .purple
         }
-    }
-
-    private func formatPrice(priceInCents: Int) -> String {
-        let euros = Double(priceInCents) / 100.0
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = "EUR"
-        formatter.locale = Locale(identifier: "pt_PT")
-        return formatter.string(from: NSNumber(value: euros)) ?? String(format: "€%.2f", euros)
     }
 }
 
@@ -1180,3 +1198,5 @@ struct AllDoctorsCard: View {
 #Preview {
     PatientDashboardView()
 }
+
+// (SVG banner removed by request; using asset image instead)

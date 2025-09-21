@@ -201,11 +201,9 @@ struct ContentView: View {
             }
             .tag(2)
             
-            // Notes View
+            // Notes View (Doctor)
             NavigationView {
-                Text("Anotações")
-                    .navigationTitle("Anotações")
-                    .foregroundColor(ColorTheme.textPrimary)
+                DoctorNotesListView()
             }
             .tabItem {
                 Image(systemName: "note.text")

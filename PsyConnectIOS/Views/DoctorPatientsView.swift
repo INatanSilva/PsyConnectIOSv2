@@ -160,6 +160,8 @@ struct AcceptedPatientCard: View {
     @State private var isInitiatingCall = false
     @State private var showCallView = false
     @State private var currentCallId: String?
+    @State private var navigateToChat = false
+    @State private var navigateToNotes = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -213,6 +215,66 @@ struct AcceptedPatientCard: View {
                 }
                 .disabled(isInitiatingCall)
             }
+            
+            // Actions: Chat and Notes
+            HStack(spacing: 12) {
+                Button(action: { navigateToChat = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                            .font(.system(size: 14))
+                        Text("Chat")
+                            .font(.caption)
+                            .fontWeight(.medium)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.blue.opacity(0.1))
+                    .foregroundColor(.blue)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(BorderlessButtonStyle())
+
+                Button(action: { navigateToNotes = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "note.text")
+                            .font(.system(size: 14))
+                        Text("Anotações")
+                            .font(.caption)
+                            .fontWeight(.medium)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.green.opacity(0.1))
+                    .foregroundColor(.green)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(BorderlessButtonStyle())
+            }
+            .contentShape(Rectangle())
+            // Hidden navigations controlled by state to avoid row-wide NavigationLink
+            .background(
+                Group {
+                    NavigationLink(
+                        destination: ChatView(
+                            doctorId: Auth.auth().currentUser?.uid ?? "",
+                            patientId: patient.patientId,
+                            appointmentId: patient.id,
+                            doctorName: nil,
+                            patientName: patient.patientName,
+                            otherDisplayName: patient.patientName
+                        ),
+                        isActive: $navigateToChat
+                    ) { EmptyView() }
+                    NavigationLink(
+                        destination: PatientNoteView(
+                            doctorId: Auth.auth().currentUser?.uid ?? "",
+                            patientId: patient.patientId,
+                            patientName: patient.patientName
+                        ),
+                        isActive: $navigateToNotes
+                    ) { EmptyView() }
+                }
+            )
         }
         .padding(.vertical, 4)
         .fullScreenCover(isPresented: $showCallView) {

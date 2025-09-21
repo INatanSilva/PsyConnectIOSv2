@@ -1,6 +1,12 @@
 import SwiftUI
 
 struct PsyConnectBanner: View {
+    let onFindHelp: (() -> Void)?
+
+    init(onFindHelp: (() -> Void)? = nil) {
+        self.onFindHelp = onFindHelp
+    }
+
     var body: some View {
         ZStack {
             // Background
@@ -66,8 +72,8 @@ struct PsyConnectBanner: View {
                 
                 // CTA Button
                 Button(action: {
-                    // Ação do botão - navegar para lista de terapeutas
-                    print("Encontrar ajuda tapped")
+                    onFindHelp?()
+
                 }) {
                     Text("Encontrar ajuda")
                         .font(.body)

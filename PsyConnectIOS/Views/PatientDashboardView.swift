@@ -129,7 +129,9 @@ struct PatientDashboardView: View {
                             }
                             
                             // Banner
-                            PsyConnectBanner()
+                            PsyConnectBanner(onFindHelp: {
+                                selectedTab = 3
+                            })
                                 .padding(.horizontal)
 
                             // Upcoming Appointments

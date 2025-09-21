@@ -1,6 +1,7 @@
 import SwiftUI
 import FirebaseFirestore
 import FirebaseAuth
+import FirebaseStorage
 
 struct ConsultationRequest: Identifiable {
     let id: String
@@ -82,10 +83,30 @@ struct RequestCard: View {
     let request: ConsultationRequest
     let onAction: (Bool) -> Void
     @State private var isProcessing = false
+    @State private var patientImage: UIImage?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                // Profile Image
+                Group {
+                    if let patientImage = patientImage {
+                        Image(uiImage: patientImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Image(systemName: "person.circle.fill")
+                            .resizable()
+                            .foregroundColor(.blue)
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .clipShape(Circle())
+                .overlay(
+                    Circle()
+                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                )
+
                 VStack(alignment: .leading) {
                     Text(request.patientName)
                         .font(.headline)
@@ -108,6 +129,7 @@ struct RequestCard: View {
                         .scaleEffect(0.8)
                 }
             }
+            .onAppear { Task { await loadPatientImage() } }
             
             HStack(spacing: 12) {
                 Button(action: { 
@@ -154,6 +176,45 @@ struct RequestCard: View {
     }
 }
 
+extension RequestCard {
+    private func loadPatientImage() async {
+        let db = Firestore.firestore()
+        do {
+            var profileUrl: String?
+            let doc = try await db.collection("pacientes").document(request.patientId).getDocument()
+            if let data = doc.data() {
+                profileUrl = data["profileImageURL"] as? String
+            }
+            if profileUrl == nil {
+                let doc2 = try await db.collection("patients").document(request.patientId).getDocument()
+                if let data2 = doc2.data() {
+                    profileUrl = data2["profileImageURL"] as? String
+                }
+            }
+            guard let urlString = profileUrl else { return }
+            let storage = Storage.storage()
+            let imageRef = storage.reference().child("profile_images/\(request.patientId).jpg")
+            do {
+                let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
+                if let image = UIImage(data: data) {
+                    await MainActor.run { self.patientImage = image }
+                    return
+                }
+            } catch {
+                // Ignora e tenta baixar diretamente
+            }
+            if let url = URL(string: urlString) {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run { self.patientImage = image }
+                }
+            }
+        } catch {
+            // deixa placeholder
+        }
+    }
+}
+
 struct AcceptedPatientCard: View {
     let patient: ConsultationRequest
     @EnvironmentObject private var callService: CallService
@@ -162,10 +223,29 @@ struct AcceptedPatientCard: View {
     @State private var currentCallId: String?
     @State private var navigateToChat = false
     @State private var navigateToNotes = false
+    @State private var patientImage: UIImage?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                // Profile Image
+                Group {
+                    if let patientImage = patientImage {
+                        Image(uiImage: patientImage)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    } else {
+                        Image(systemName: "person.circle.fill")
+                            .resizable()
+                            .foregroundColor(.blue)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(Circle())
+                .overlay(
+                    Circle().stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                )
+                
                 VStack(alignment: .leading, spacing: 4) {
                     Text(patient.patientName)
                         .font(.headline)
@@ -215,6 +295,7 @@ struct AcceptedPatientCard: View {
                 }
                 .disabled(isInitiatingCall)
             }
+            .onAppear { Task { await loadPatientImage() } }
             
             // Actions: Chat and Notes
             HStack(spacing: 12) {
@@ -313,7 +394,48 @@ struct AcceptedPatientCard: View {
     }
 }
 
+extension AcceptedPatientCard {
+    private func loadPatientImage() async {
+        let db = Firestore.firestore()
+        do {
+            // Primeiro tenta em 'pacientes'
+            let doc = try await db.collection("pacientes").document(patient.patientId).getDocument()
+            var profileUrl: String?
+            if let data = doc.data() {
+                profileUrl = data["profileImageURL"] as? String
+            }
+            if profileUrl == nil {
+                // fallback se existir outra coleção
+                let doc2 = try await db.collection("patients").document(patient.patientId).getDocument()
+                if let data2 = doc2.data() {
+                    profileUrl = data2["profileImageURL"] as? String
+                }
+            }
+            guard let urlString = profileUrl else { return }
+            let storage = Storage.storage()
+            let imageRef = storage.reference().child("profile_images/\(patient.patientId).jpg")
+            do {
+                let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
+                if let image = UIImage(data: data) {
+                    await MainActor.run { self.patientImage = image }
+                    return
+                }
+            } catch {
+                // Ignora e tenta baixar diretamente pela URL
+            }
+            if let url = URL(string: urlString) {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                if let image = UIImage(data: data) {
+                    await MainActor.run { self.patientImage = image }
+                }
+            }
+        } catch {
+            // silenciosamente falha e mantém placeholder
+        }
+    }
+}
+
 #Preview {
     DoctorPatientsView()
         .environmentObject(DoctorService())
-} 
+}

@@ -813,6 +813,9 @@ struct PatientProfileView: View {
     @State private var errorMessage = ""
     @State private var showingEditProfile = false
     @State private var newName = ""
+    @State private var showingPhotoPicker = false
+    @State private var selectedImage: UIImage?
+    private let storageService = StorageService()
     
     var body: some View {
         List {
@@ -823,25 +826,40 @@ struct PatientProfileView: View {
                         ProgressView()
                             .frame(width: 100, height: 100)
                     } else {
-                        if let profileURL = userService.currentUser?.profileImageURL,
-                           let url = URL(string: profileURL) {
-                            AsyncImage(url: url) { image in
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                                    .frame(width: 100, height: 100)
-                                    .clipShape(Circle())
-                            } placeholder: {
-                                Image(systemName: "person.circle.fill")
-                                    .resizable()
-                                    .frame(width: 100, height: 100)
-                                    .foregroundColor(.blue)
+                        ZStack(alignment: .bottomTrailing) {
+                            Group {
+                                if let selectedImage = selectedImage {
+                                    Image(uiImage: selectedImage)
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                } else if let profileURL = userService.currentUser?.profileImageURL,
+                                          let url = URL(string: profileURL) {
+                                    AsyncImage(url: url) { image in
+                                        image
+                                            .resizable()
+                                            .aspectRatio(contentMode: .fill)
+                                    } placeholder: {
+                                        Image(systemName: "person.circle.fill")
+                                            .resizable()
+                                            .foregroundColor(.blue)
+                                    }
+                                } else {
+                                    Image(systemName: "person.circle.fill")
+                                        .resizable()
+                                        .foregroundColor(.blue)
+                                }
                             }
-                        } else {
-                            Image(systemName: "person.circle.fill")
-                                .resizable()
-                                .frame(width: 100, height: 100)
-                                .foregroundColor(.blue)
+                            .frame(width: 100, height: 100)
+                            .clipShape(Circle())
+
+                            Button(action: { showingPhotoPicker = true }) {
+                                Image(systemName: "camera.fill")
+                                    .foregroundColor(.white)
+                                    .padding(6)
+                                    .background(Color.blue)
+                                    .clipShape(Circle())
+                            }
+                            .offset(x: 6, y: 6)
                         }
                     }
                     
@@ -914,6 +932,11 @@ struct PatientProfileView: View {
             }
         } message: {
             Text("Digite seu novo nome")
+        }
+        .sheet(isPresented: $showingPhotoPicker) {
+            ImagePicker(image: $selectedImage) { image in
+                Task { await handleImageSelected(image) }
+            }
         }
         .onAppear {
             userService.loadCurrentUser()
@@ -1060,6 +1083,59 @@ struct AllDoctorsView: View {
             errorMessage = "Erro ao carregar doutores: \(error.localizedDescription)"
         }
         isLoading = false
+    }
+}
+
+// MARK: - Image Picker Representable
+struct ImagePicker: UIViewControllerRepresentable {
+    @Binding var image: UIImage?
+    var onPicked: (UIImage) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.allowsEditing = true
+        picker.sourceType = .photoLibrary
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: ImagePicker
+        init(parent: ImagePicker) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
+            if let edited = info[.editedImage] as? UIImage {
+                parent.image = edited
+                parent.onPicked(edited)
+            } else if let original = info[.originalImage] as? UIImage {
+                parent.image = original
+                parent.onPicked(original)
+            }
+            picker.dismiss(animated: true)
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            picker.dismiss(animated: true)
+        }
+    }
+}
+
+extension PatientProfileView {
+    private func handleImageSelected(_ image: UIImage) async {
+        do {
+            guard let userId = userService.currentUser?.id else { return }
+            let urlString = try await storageService.uploadProfileImage(image, userId: userId)
+            try await userService.updateProfileImage(urlString: urlString)
+        } catch {
+            errorMessage = error.localizedDescription
+            showError = true
+        }
     }
 }
 

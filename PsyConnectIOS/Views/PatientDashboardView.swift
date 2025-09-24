@@ -30,6 +30,8 @@ struct Doctor: Identifiable {
     let isOnline: Bool
     let profileImageURL: String?
     let priceEurCents: Int?
+    let isPromoted: Bool
+    let promotionExpiresAt: Date?
 }
 
 struct Appointment: Identifiable {
@@ -72,6 +74,28 @@ struct PatientDashboardView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         VStack(spacing: 20) {
+                            // Promoted Doctors Section
+                            if !patientService.promotedDoctors.isEmpty {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack {
+                                        Text("Doutores em Destaque")
+                                            .font(.title2)
+                                            .fontWeight(.bold)
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal)
+
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        LazyHStack(spacing: 15) {
+                                            ForEach(patientService.promotedDoctors) { doctor in
+                                                DoctorCard(doctor: doctor)
+                                            }
+                                        }
+                                        .padding(.horizontal)
+                                    }
+                                    .frame(height: 300)
+                                }
+                            }
                             // Awaiting Confirmation Banner
                             if patientService.appointments.contains(where: { $0.status == .paid || $0.status == .pending }) {
                                 HStack(alignment: .center, spacing: 12) {
@@ -390,13 +414,12 @@ struct PatientDashboardView: View {
         .environmentObject(patientService)
     }
     
+    @MainActor
     private func loadData() async {
         isLoading = true
         do {
-            async let doctorsTask: Void = patientService.fetchOnlineDoctors()
-            async let appointmentsTask: Void = patientService.fetchAppointments()
-            try await doctorsTask
-            try await appointmentsTask
+            try await patientService.fetchOnlineDoctors()
+            try await patientService.fetchAppointments()
         } catch {
             errorMessage = "Erro ao carregar dados: \(error.localizedDescription)"
         }
@@ -510,6 +533,17 @@ struct DoctorCard: View {
         .frame(width: 200, height: 280)
         .cornerRadius(15)
         .shadow(radius: 5)
+        .overlay(alignment: .topLeading) {
+            if doctor.isPromoted {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(.yellow)
+                    .padding(6)
+                    .background(Color.black.opacity(0.4))
+                    .clipShape(Circle())
+                    .padding(8)
+            }
+        }
         .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
             Button("Cancelar", role: .cancel) { }
             Button("Conectar") {
@@ -947,7 +981,7 @@ struct PatientProfileView: View {
 
 // MARK: - All Doctors View
 struct AllDoctorsView: View {
-    @StateObject private var patientService = PatientService()
+    @EnvironmentObject private var patientService: PatientService
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var searchText = ""
@@ -1226,6 +1260,17 @@ struct AllDoctorsCard: View {
                 .fill(Color(.systemBackground))
                 .shadow(color: .gray.opacity(0.1), radius: 4, x: 0, y: 2)
         )
+        .overlay(alignment: .topLeading) {
+            if doctor.isPromoted {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(.yellow)
+                    .padding(6)
+                    .background(Color.black.opacity(0.4))
+                    .clipShape(Circle())
+                    .padding(8)
+            }
+        }
         .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
             Button("Cancelar", role: .cancel) { }
             Button("Conectar") {

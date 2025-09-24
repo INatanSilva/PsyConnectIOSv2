@@ -4,10 +4,12 @@ import FirebaseAuth
 import FirebaseStorage
 import UIKit
 
+@MainActor
 class PatientService: ObservableObject {
     @Published var onlineDoctors: [Doctor] = []
     @Published var allDoctors: [Doctor] = []
     @Published var appointments: [Appointment] = []
+    @Published var promotedDoctors: [Doctor] = []
     private let db = Firestore.firestore()
     private let imageCache = ImageCacheManager.shared
     
@@ -78,50 +80,86 @@ class PatientService: ObservableObject {
             specialty: data["specialty"] as? String ?? "",
             isOnline: data["isOnline"] as? Bool ?? false,
             profileImageURL: data["profileImageURL"] as? String,
-            priceEurCents: priceCents
+            priceEurCents: priceCents,
+            isPromoted: (data["isPromoted"] as? Bool) ?? false,
+            promotionExpiresAt: (data["promotionExpiresAt"] as? Timestamp)?.dateValue()
         )
         
         print("Doutor processado: \(doctor.name)")
         return doctor
     }
-    
     private func preloadImage(for doctorId: String, urlString: String) async {
-        print("Tentando pré-carregar imagem para doutor \(doctorId)")
-        // If already in cache, skip download
-        if imageCache.getImage(for: urlString) != nil {
-            print("Imagem já em cache para doutor \(doctorId)")
-            return
+    print("Tentando pré-carregar imagem para doutor \(doctorId)")
+    if imageCache.getImage(for: urlString) != nil {
+        print("Imagem já em cache para doutor \(doctorId)")
+        return
+    }
+
+    let storage = Storage.storage()
+    let imageRef = storage.reference().child("profile_images/\(doctorId).jpg")
+
+    do {
+        print("Baixando imagem do Firebase Storage para doutor \(doctorId)")
+        let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
+        if let image = UIImage(data: data) {
+            imageCache.setImage(image, for: urlString)
+            print("Imagem carregada com sucesso para doutor \(doctorId)")
         }
-        
-        let storage = Storage.storage()
-        let imageRef = storage.reference().child("profile_images/\(doctorId).jpg")
-        
-        do {
-            print("Baixando imagem do Firebase Storage para doutor \(doctorId)")
-            let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
-            
-            if let image = UIImage(data: data) {
-                imageCache.setImage(image, for: urlString)
-                print("Imagem carregada com sucesso para doutor \(doctorId)")
-            }
-        } catch {
-            print("Erro ao carregar imagem para doutor \(doctorId): \(error.localizedDescription)")
-            // Try to generate default avatar
-            if let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(doctorId)&size=200&background=random") {
-                do {
-                    print("Tentando gerar avatar padrão para doutor \(doctorId)")
-                    let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
-                    if let defaultImage = UIImage(data: data) {
-                        imageCache.setImage(defaultImage, for: urlString)
-                        print("Avatar padrão gerado com sucesso para doutor \(doctorId)")
-                    }
-                } catch {
-                    print("Erro ao gerar avatar padrão para doutor \(doctorId): \(error.localizedDescription)")
+    } catch {
+        print("Erro ao carregar imagem para doutor \(doctorId): \(error.localizedDescription)")
+        if let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(doctorId)&size=200&background=random") {
+            do {
+                print("Tentando gerar avatar padrão para doutor \(doctorId)")
+                let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+                if let defaultImage = UIImage(data: data) {
+                    imageCache.setImage(defaultImage, for: urlString)
+                    print("Avatar padrão gerado com sucesso para doutor \(doctorId)")
                 }
+            } catch {
+                print("Erro ao gerar avatar padrão para doutor \(doctorId): \(error.localizedDescription)")
             }
         }
     }
-    
+}
+
+func fetchPromotedDoctors() async throws {
+    print("Iniciando busca por doutores promovidos...")
+    do {
+        var doctors: [Doctor] = []
+        let now = Timestamp(date: Date())
+
+        let snapshotDoctors = try await db.collection("doctors")
+            .whereField("isPromoted", isEqualTo: true)
+            .whereField("promotionExpiresAt", isGreaterThan: now)
+            .getDocuments()
+
+        if snapshotDoctors.documents.isEmpty {
+            let snapshotDoutores = try await db.collection("doutores")
+                .whereField("isPromoted", isEqualTo: true)
+                .whereField("promotionExpiresAt", isGreaterThan: now)
+                .getDocuments()
+            doctors = snapshotDoutores.documents.compactMap { processDoctor(document: $0) }
+        } else {
+            doctors = snapshotDoctors.documents.compactMap { processDoctor(document: $0) }
+        }
+
+        doctors.sort {
+            ($0.promotionExpiresAt ?? .distantFuture) < ($1.promotionExpiresAt ?? .distantFuture)
+        }
+
+        for doctor in doctors {
+            if let urlString = doctor.profileImageURL {
+                await preloadImage(for: doctor.id, urlString: urlString)
+            }
+        }
+
+        self.promotedDoctors = doctors
+    } catch {
+        print("❌ Erro ao buscar doutores promovidos: \(error.localizedDescription)")
+        throw error
+    }
+}
+
     func fetchAllDoctors() async throws {
         print("Iniciando busca por todos os doutores...")
         
@@ -144,8 +182,13 @@ class PatientService: ObservableObject {
                 doctors = snapshotDoctors.documents.compactMap { processDoctor(document: $0) }
             }
             
-            // Ordena os doutores por nome
-            doctors.sort { $0.name < $1.name }
+            // Ordena os doutores: primeiro os online, depois por nome
+            doctors.sort { 
+                if $0.isOnline != $1.isOnline {
+                    return $0.isOnline && !$1.isOnline
+                }
+                return $0.name < $1.name
+            }
             
             print("Total de doutores processados: \(doctors.count)")
             
@@ -260,4 +303,4 @@ class PatientService: ObservableObject {
         ]
         try await db.collection("appointments").addDocument(data: appointmentData)
     }
-} 
+}

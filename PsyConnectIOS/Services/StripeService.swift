@@ -17,7 +17,7 @@ class StripeService {
     
     // Adjust for your environment. For Simulator, http://localhost:3000 can work.
     // In device, use your LAN IP or hosted URL.
-    let baseURLString = "http://192.168.1.10:3000"
+    let baseURLString = "http://192.168.0.36:3000"
     
     private func makeURL(path: String) throws -> URL {
         guard let url = URL(string: baseURLString + path) else {

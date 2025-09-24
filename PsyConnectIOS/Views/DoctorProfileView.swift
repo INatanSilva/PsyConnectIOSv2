@@ -126,6 +126,47 @@ struct DoctorProfileView: View {
                 }) {
                     Label("Salvar Conta Stripe", systemImage: "tray.and.arrow.down.fill")
                 }
+
+                // Promotion purchase/activation (MVP)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Destaque no Dashboard")
+                        .font(.headline)
+                    Text("Ative uma promoção para aparecer em destaque no dashboard dos pacientes.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    HStack {
+                        Button(action: {
+                            Task {
+                                do {
+                                    // MVP: ativa por 7 dias. Integração com Stripe pode ser adicionada depois.
+                                    try await PromotionService.shared.activatePromotion(doctorId: currentUser.id, days: 7)
+                                } catch {
+                                    await MainActor.run {
+                                        errorMessage = "Erro ao ativar destaque: \(error.localizedDescription)"
+                                        showError = true
+                                    }
+                                }
+                            }
+                        }) {
+                            Label("Ativar por 7 dias", systemImage: "star.fill")
+                        }
+                        Spacer()
+                        Button(role: .destructive, action: {
+                            Task {
+                                do {
+                                    try await PromotionService.shared.deactivatePromotion(doctorId: currentUser.id)
+                                } catch {
+                                    await MainActor.run {
+                                        errorMessage = "Erro ao desativar destaque: \(error.localizedDescription)"
+                                        showError = true
+                                    }
+                                }
+                            }
+                        }) {
+                            Text("Desativar")
+                        }
+                    }
+                }
             }
             
             Section {

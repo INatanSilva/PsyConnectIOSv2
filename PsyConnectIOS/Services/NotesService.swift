@@ -4,6 +4,7 @@ import FirebaseAuth
 
 class NotesService: ObservableObject {
 	private let db = Firestore.firestore()
+	private let notificationService = NotificationService.shared
 
 	func loadOrCreateNote(doctorId: String, patientId: String) async throws -> PatientNote {
 		let noteId = "\(doctorId)_\(patientId)"
@@ -47,7 +48,24 @@ class NotesService: ObservableObject {
 	}
 
 	func save(note: PatientNote) async throws {
+		let oldNote = try await loadOrCreateNote(doctorId: note.doctorId, patientId: note.patientId)
+		let wasShared = oldNote.shareWithPatient
+		
 		try await db.collection("patientNotes").document(note.id).setData(note.toFirestoreData(), merge: true)
+		
+		// Se a nota foi compartilhada agora e não estava compartilhada antes
+		if note.shareWithPatient && !wasShared {
+			// Buscar nome do médico para a notificação
+			let doctorDoc = try await db.collection("doutores").document(note.doctorId).getDocument()
+			if let doctorData = doctorDoc.data(), let doctorName = doctorData["name"] as? String {
+				// Enviar notificação para o paciente
+				notificationService.sendNoteNotification(
+					patientId: note.patientId,
+					doctorName: doctorName,
+					noteId: note.id
+				)
+			}
+		}
 	}
 }
 

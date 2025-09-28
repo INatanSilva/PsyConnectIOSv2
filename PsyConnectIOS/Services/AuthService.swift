@@ -8,7 +8,7 @@ enum AuthError: Error {
 
 class AuthService {
     static let shared = AuthService()
-    private let baseURL = "YOUR_API_BASE_URL" // TODO: Replace with your actual API URL
+    private let baseURL = "https://stripe-backend-psyconnect.onrender.com"
     
     private init() {}
     
@@ -89,4 +89,4 @@ struct RegisterRequest: Codable {
     let password: String
     let name: String
     let role: User.UserRole
-} 
+}

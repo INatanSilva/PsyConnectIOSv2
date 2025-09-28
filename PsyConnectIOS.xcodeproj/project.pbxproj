@@ -7,7 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA6473FE2E883876002D8F58 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = FACD0BC42DEB700C008B402F /* FirebaseMessaging */; };
+		FA6473FF2E883876002D8F58 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = FACD0BC52DEB700D008B402F /* FirebaseFunctions */; };
 		FA8836222E7FA3D400EB6087 /* StripePaymentSheet in Frameworks */ = {isa = PBXBuildFile; productRef = FA8836212E7FA3D400EB6087 /* StripePaymentSheet */; };
+		FA9D7F5A2E88F06000A571AC /* RtcBasic in Frameworks */ = {isa = PBXBuildFile; productRef = FA9D7F592E88F06000A571AC /* RtcBasic */; };
+		FA9D7F5C2E88F06000A571AC /* VideoCodecDec in Frameworks */ = {isa = PBXBuildFile; productRef = FA9D7F5B2E88F06000A571AC /* VideoCodecDec */; };
+		FA9D7F5E2E88F06000A571AC /* VideoCodecEnc in Frameworks */ = {isa = PBXBuildFile; productRef = FA9D7F5D2E88F06000A571AC /* VideoCodecEnc */; };
 		FACD0BC42DEB700B008B402E /* FirebaseStorage in Frameworks */ = {isa = PBXBuildFile; productRef = FACD0BC32DEB700B008B402E /* FirebaseStorage */; };
 		FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */; };
 		FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = FAD20BCD2DE7BEAC00DDD26D /* FirebaseCore */; };
@@ -61,12 +66,17 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FA9D7F5E2E88F06000A571AC /* VideoCodecEnc in Frameworks */,
+				FA6473FF2E883876002D8F58 /* FirebaseFunctions in Frameworks */,
+				FA6473FE2E883876002D8F58 /* FirebaseMessaging in Frameworks */,
 				FAD20BCE2DE7BEAC00DDD26D /* FirebaseCore in Frameworks */,
 				FAD20BD82DE7C10700DDD26D /* FirebaseDatabase in Frameworks */,
 				FAD20BCC2DE7BEAC00DDD26D /* FirebaseAuth in Frameworks */,
 				FACD0BC42DEB700B008B402E /* FirebaseStorage in Frameworks */,
+				FA9D7F5C2E88F06000A571AC /* VideoCodecDec in Frameworks */,
 				FA8836222E7FA3D400EB6087 /* StripePaymentSheet in Frameworks */,
 				FAD20BDA2DE7C10700DDD26D /* FirebaseFirestore in Frameworks */,
+				FA9D7F5A2E88F06000A571AC /* RtcBasic in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -133,6 +143,11 @@
 				FAD20BD92DE7C10700DDD26D /* FirebaseFirestore */,
 				FACD0BC32DEB700B008B402E /* FirebaseStorage */,
 				FA8836212E7FA3D400EB6087 /* StripePaymentSheet */,
+				FACD0BC42DEB700C008B402F /* FirebaseMessaging */,
+				FACD0BC52DEB700D008B402F /* FirebaseFunctions */,
+				FA9D7F592E88F06000A571AC /* RtcBasic */,
+				FA9D7F5B2E88F06000A571AC /* VideoCodecDec */,
+				FA9D7F5D2E88F06000A571AC /* VideoCodecEnc */,
 			);
 			productName = PsyConnectIOS;
 			productReference = FA30A04D2DE6726400F84AB0 /* PsyConnectIOS.app */;
@@ -219,6 +234,7 @@
 			packageReferences = (
 				FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 				FA8836202E7FA3D400EB6087 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */,
+				FA9D7C822E88E6C700A571AC /* XCRemoteSwiftPackageReference "AgoraRtcEngine_iOS" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = FA30A04E2DE6726400F84AB0 /* Products */;
@@ -418,8 +434,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 45F6TJFCKH;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Precisamos acessar sua câmera para chamadas de vídeo.";
@@ -430,6 +448,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.3.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -448,8 +467,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 45F6TJFCKH;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Precisamos acessar sua câmera para chamadas de vídeo.";
@@ -460,6 +481,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.3.1;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -591,6 +613,14 @@
 				minimumVersion = 24.23.3;
 			};
 		};
+		FA9D7C822E88E6C700A571AC /* XCRemoteSwiftPackageReference "AgoraRtcEngine_iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/AgoraIO/AgoraRtcEngine_iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 4.0.0;
+			};
+		};
 		FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
@@ -607,10 +637,35 @@
 			package = FA8836202E7FA3D400EB6087 /* XCRemoteSwiftPackageReference "stripe-ios-spm" */;
 			productName = StripePaymentSheet;
 		};
+		FA9D7F592E88F06000A571AC /* RtcBasic */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FA9D7C822E88E6C700A571AC /* XCRemoteSwiftPackageReference "AgoraRtcEngine_iOS" */;
+			productName = RtcBasic;
+		};
+		FA9D7F5B2E88F06000A571AC /* VideoCodecDec */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FA9D7C822E88E6C700A571AC /* XCRemoteSwiftPackageReference "AgoraRtcEngine_iOS" */;
+			productName = VideoCodecDec;
+		};
+		FA9D7F5D2E88F06000A571AC /* VideoCodecEnc */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FA9D7C822E88E6C700A571AC /* XCRemoteSwiftPackageReference "AgoraRtcEngine_iOS" */;
+			productName = VideoCodecEnc;
+		};
 		FACD0BC32DEB700B008B402E /* FirebaseStorage */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseStorage;
+		};
+		FACD0BC42DEB700C008B402F /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+		FACD0BC52DEB700D008B402F /* FirebaseFunctions */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = FACE00F02DE7BD9700161CFB /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFunctions;
 		};
 		FAD20BCB2DE7BEAC00DDD26D /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;

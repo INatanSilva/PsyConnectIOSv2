@@ -444,8 +444,6 @@ struct DoctorCard: View {
     @State private var errorMessage: String?
     @State private var showAwaitingConfirmation = false
     @EnvironmentObject private var patientService: PatientService
-    @State private var showCheckout = false
-    @State private var checkoutURL: URL?
     
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -548,18 +546,48 @@ struct DoctorCard: View {
             Button("Cancelar", role: .cancel) { }
             Button("Conectar") {
                 Task {
-                    await PaymentManager.shared.presentPaymentSheet(doctorId: doctor.id, doctorName: doctor.name) { paymentIntentId, amountCents in
-                        Task {
-                            do {
-                                let db = Firestore.firestore()
-                                let currentUserId = Auth.auth().currentUser?.uid ?? ""
-                                let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
-                                let patientName = (userDoc.data()? ["name"] as? String) ?? "Paciente"
-                                try await patientService.createPaidAppointment(doctor: doctor, patientName: patientName, paymentIntentId: paymentIntentId, amountEurCents: amountCents)
-                                await MainActor.run { showAwaitingConfirmation = true }
-                            } catch {
-                                errorMessage = "Erro ao registrar consulta paga: \(error.localizedDescription)"
+                    isLoading = true
+                    defer { isLoading = false }
+                    
+                    do {
+                        await PaymentManager.shared.processPayment(
+                            doctorId: doctor.id,
+                            doctorName: doctor.name,
+                            onSuccess: { paymentIntentId in
+                                Task {
+                                    do {
+                                        // Criar consulta paga com o resultado do pagamento
+                                        let db = Firestore.firestore()
+                                        let currentUserId = Auth.auth().currentUser?.uid ?? ""
+                                        let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
+                                        let patientName = (userDoc.data()?["name"] as? String) ?? "Paciente"
+                                        
+                                        try await patientService.createPaidAppointment(
+                                            doctor: doctor, 
+                                            patientName: patientName, 
+                                            paymentIntentId: paymentIntentId, 
+                                            amountEurCents: doctor.priceEurCents ?? 0
+                                        )
+                                        
+                                        await MainActor.run { 
+                                            showAwaitingConfirmation = true 
+                                        }
+                                    } catch {
+                                        await MainActor.run {
+                                            errorMessage = "Erro ao criar consulta: \(error.localizedDescription)"
+                                        }
+                                    }
+                                }
+                            },
+                            onFailure: { error in
+                                Task { @MainActor in
+                                    errorMessage = "Erro no pagamento: \(error)"
+                                }
                             }
+                        )
+                    } catch {
+                        await MainActor.run {
+                            errorMessage = "Erro ao processar pagamento: \(error.localizedDescription)"
                         }
                     }
                 }
@@ -587,48 +615,6 @@ struct DoctorCard: View {
                let cachedImage = ImageCacheManager.shared.getImage(for: urlString) {
                 profileImage = cachedImage
             }
-        }
-        .sheet(isPresented: $showCheckout) {
-            if let url = checkoutURL {
-                SafariWebView(url: url)
-            }
-        }
-    }
-    
-    private func startCheckoutFlow() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            let db = Firestore.firestore()
-            // Carrega dados do doutor para pagamento
-            let doc = try await db.collection("doutores").document(doctor.id).getDocument()
-            guard let data = doc.data(),
-                  let providerAccountId = data["stripeAccountId"] as? String,
-                  let priceCents = (data["priceEurCents"] as? Int) ?? (data["priceEurCents"] as? Double).map({ Int($0) })
-            else {
-                errorMessage = "Doutor sem Stripe Account ID ou preço definido."
-                return
-            }
-            // Define URLs de retorno simples
-            let successUrl = "https://example.com/success"
-            let cancelUrl = "https://example.com/cancel"
-            // Taxa da plataforma (ex.: 12%)
-            let platformFee = Int(Double(priceCents) * 0.12)
-            let url = try await StripeService.shared.createCheckoutSession(
-                amountInCents: priceCents,
-                currency: "eur",
-                providerAccountId: providerAccountId,
-                platformFeeInCents: platformFee,
-                successUrl: successUrl,
-                cancelUrl: cancelUrl,
-                appointmentId: nil
-            )
-            await MainActor.run {
-                checkoutURL = url
-                showCheckout = true
-            }
-        } catch {
-            errorMessage = "Erro ao iniciar pagamento: \(error.localizedDescription)"
         }
     }
 
@@ -1303,20 +1289,37 @@ struct AllDoctorsCard: View {
     }
     
     private func sendConnectionRequest() async {
-        do {
-            let db = Firestore.firestore()
-            let currentUserId = Auth.auth().currentUser?.uid ?? ""
-            
-            let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
-            guard let userData = userDoc.data(),
-                  let patientName = userData["name"] as? String else {
-                throw NSError(domain: "", code: -1, userInfo: [NSLocalizedDescriptionKey: "Não foi possível obter os dados do paciente"])
+        await PaymentManager.shared.processPayment(
+            doctorId: doctor.id,
+            doctorName: doctor.name,
+            onSuccess: { paymentIntentId in
+                Task {
+                    do {
+                        // Criar consulta paga com o resultado do pagamento
+                        let db = Firestore.firestore()
+                        let currentUserId = Auth.auth().currentUser?.uid ?? ""
+                        let userDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
+                        let patientName = (userDoc.data()?["name"] as? String) ?? "Paciente"
+                        
+                        try await patientService.createPaidAppointment(
+                            doctor: doctor, 
+                            patientName: patientName, 
+                            paymentIntentId: paymentIntentId, 
+                            amountEurCents: doctor.priceEurCents ?? 0
+                        )
+                    } catch {
+                        await MainActor.run {
+                            errorMessage = "Erro ao criar consulta: \(error.localizedDescription)"
+                        }
+                    }
+                }
+            },
+            onFailure: { error in
+                Task { @MainActor in
+                    errorMessage = "Erro no pagamento: \(error)"
+                }
             }
-            
-            try await patientService.sendConnectionRequest(to: doctor, patientName: patientName)
-        } catch {
-            errorMessage = "Erro ao enviar solicitação: \(error.localizedDescription)"
-        }
+        )
     }
     
     private func formatPrice(priceInCents: Int) -> String {

@@ -75,32 +75,24 @@ struct PatientNoteView: View {
 
 	private func defaultValue<Value>(for keyPath: WritableKeyPath<PatientNote, Value>) -> Value {
 		// Provide sensible defaults to avoid crashes if note is temporarily nil
-		switch keyPath {
-		case \PatientNote.shareWithPatient as WritableKeyPath<PatientNote, Value>:
-			return false as! Value
-		case \PatientNote.feelingsAndSymptoms as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.patientNeeds as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.referralNeeded as WritableKeyPath<PatientNote, Value>:
-			return false as! Value
-		case \PatientNote.referralDetails as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.diagnosticHypotheses as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.therapeuticGoals as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.interventions as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.observations as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.carePlan as WritableKeyPath<PatientNote, Value>:
-			return "" as! Value
-		case \PatientNote.riskLevel as WritableKeyPath<PatientNote, Value>:
-			return "Baixo" as! Value
-		default:
-			fatalError("Unhandled keyPath default value")
-		}
+		let defaultNote = PatientNote(
+			id: "",
+			doctorId: "",
+			patientId: "",
+			updatedAt: Date(),
+			shareWithPatient: false,
+			feelingsAndSymptoms: "",
+			patientNeeds: "",
+			referralNeeded: false,
+			referralDetails: "",
+			diagnosticHypotheses: "",
+			therapeuticGoals: "",
+			interventions: "",
+			observations: "",
+			carePlan: "",
+			riskLevel: "Baixo"
+		)
+		return defaultNote[keyPath: keyPath]
 	}
 }
 

@@ -17,7 +17,14 @@ struct DoctorProfileView: View {
     @State private var showOnboarding = false
     @State private var onboardingURL: URL?
     @State private var priceText: String = ""
-    @State private var stripeAccountId: String = ""
+    @State private var stripeConfigured = false
+    @State private var isConfiguringStripe = false
+    @State private var showStripeConfig = false
+    @State private var stripeAccountId = ""
+    @State private var accountBalance: BalanceResponse?
+    @State private var isLoadingBalance = false
+    @State private var showStripeOnboarding = false
+    @State private var hasShownOnboardingThisSession = false
     
     private let storageService = StorageService()
     private let db = Firestore.firestore()
@@ -58,17 +65,28 @@ struct DoctorProfileView: View {
                 .padding(.vertical, 8)
                 
                 Toggle("Disponível para Consultas", isOn: $isOnline)
-                    .onChange(of: isOnline) { newValue in
+                    .onChange(of: isOnline) { _, newValue in
                         updateOnlineStatus(newValue)
                     }
             }
             
             Section(header: Text("Configurações")) {
                 Button(action: {
-                    Task { await startStripeOnboarding() }
+                    showStripeConfig = true
                 }) {
-                    Label("Configurar Recebimentos", systemImage: "creditcard")
+                    HStack {
+                        Label("Configurar Recebimentos", systemImage: "creditcard")
+                        Spacer()
+                        if isConfiguringStripe {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                        } else if stripeConfigured {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                        }
+                    }
                 }
+                .disabled(isConfiguringStripe)
                 Button(action: {
                     // Action for editing profile
                 }) {
@@ -112,19 +130,22 @@ struct DoctorProfileView: View {
                     Label("Salvar Preço", systemImage: "tray.and.arrow.down")
                 }
 
-                HStack {
-                    Text("Stripe Account ID")
-                    Spacer()
-                    TextField("acct_...", text: $stripeAccountId)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled(true)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 220)
-                }
-                Button(action: {
-                    Task { await saveStripeAccountId() }
-                }) {
-                    Label("Salvar Conta Stripe", systemImage: "tray.and.arrow.down.fill")
+                if stripeConfigured {
+                    HStack {
+                        Text("Status dos Pagamentos")
+                        Spacer()
+                        Text("Configurado")
+                            .foregroundColor(.green)
+                            .font(.caption)
+                    }
+                } else {
+                    HStack {
+                        Text("Status dos Pagamentos")
+                        Spacer()
+                        Text("Não configurado")
+                            .foregroundColor(.orange)
+                            .font(.caption)
+                    }
                 }
 
                 // Promotion purchase/activation (MVP)
@@ -169,6 +190,62 @@ struct DoctorProfileView: View {
                 }
             }
             
+            // Seção de Saldo da Conta
+            if stripeConfigured {
+                Section(header: Text("Saldo da Conta")) {
+                    HStack {
+                        Label("Saldo Disponível", systemImage: "banknote")
+                        Spacer()
+                        if isLoadingBalance {
+                            ProgressView()
+                                .scaleEffect(0.8)
+                        } else if let balance = accountBalance {
+                            VStack(alignment: .trailing) {
+                                if let availableBalance = balance.available.first {
+                                    Text(formatCurrency(amount: availableBalance.amount, currency: availableBalance.currency))
+                                        .font(.headline)
+                                        .foregroundColor(.green)
+                                } else {
+                                    Text("€0,00")
+                                        .font(.headline)
+                                        .foregroundColor(.green)
+                                }
+                            }
+                        } else {
+                            Text("--")
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    
+                    if let balance = accountBalance, !balance.pending.isEmpty {
+                        HStack {
+                            Label("Saldo Pendente", systemImage: "clock")
+                            Spacer()
+                            VStack(alignment: .trailing) {
+                                if let pendingBalance = balance.pending.first {
+                                    Text(formatCurrency(amount: pendingBalance.amount, currency: pendingBalance.currency))
+                                        .font(.subheadline)
+                                        .foregroundColor(.orange)
+                                } else {
+                                    Text("€0,00")
+                                        .font(.subheadline)
+                                        .foregroundColor(.orange)
+                                }
+                            }
+                        }
+                    }
+                    
+                    Button(action: {
+                        Task {
+                            await loadAccountBalance()
+                        }
+                    }) {
+                        Label("Atualizar Saldo", systemImage: "arrow.clockwise")
+                    }
+                    .disabled(isLoadingBalance)
+                }
+            }
+            
             Section {
                 Button(action: {
                     do {
@@ -189,12 +266,35 @@ struct DoctorProfileView: View {
         } message: {
             Text(errorMessage)
         }
+        .overlay(
+            // Stripe Onboarding Cards Overlay
+            Group {
+                if showStripeOnboarding {
+                    StripeOnboardingCardsView(isPresented: $showStripeOnboarding) {
+                        // Quando o usuário completar o onboarding, abrir a configuração do Stripe
+                        showStripeConfig = true
+                    }
+                    .zIndex(1000) // Garantir que apareça em cima de tudo
+                }
+            }
+        )
         .sheet(isPresented: $showOnboarding) {
             if let url = onboardingURL {
                 SafariWebView(url: url)
             }
         }
-        .onChange(of: selectedItem) { newItem in
+        .sheet(isPresented: $showStripeConfig) {
+            StripeConfigurationView(
+                stripeAccountId: $stripeAccountId,
+                isConfiguring: $isConfiguringStripe,
+                onSave: { accountId in
+                    Task {
+                        await saveStripeConfiguration(accountId: accountId)
+                    }
+                }
+            )
+        }
+        .onChange(of: selectedItem) { _, newItem in
             Task {
                 if let data = try? await newItem?.loadTransferable(type: Data.self),
                    let image = UIImage(data: data) {
@@ -221,34 +321,35 @@ struct DoctorProfileView: View {
                 await loadPrice()
             }
             Task {
-                await loadStripeAccountId()
+                await checkStripeStatus()
+                // Carregar saldo após verificar status do Stripe
+                if stripeConfigured {
+                    await loadAccountBalance()
+                }
             }
         }
     }
     
     private func startStripeOnboarding() async {
+        await MainActor.run {
+            isConfiguringStripe = true
+        }
+        
         do {
-            let existingId = stripeAccountId.trimmingCharacters(in: .whitespacesAndNewlines)
-            let response = try await StripeService.shared.createOnboardingLink(
-                providerId: currentUser.id,
-                email: currentUser.email,
-                existingAccountId: existingId.isEmpty ? nil : existingId
+            let response = try await StripeService.shared.createDoctorOnboardingLink(
+                doctorId: currentUser.id
             )
-            // Salva o accountId imediatamente
-            try await db.collection("doutores")
-                .document(currentUser.id)
-                .setData(["stripeAccountId": response.accountId], merge: true)
-            await MainActor.run {
-                stripeAccountId = response.accountId
-            }
+            
             await MainActor.run {
                 onboardingURL = URL(string: response.url)
                 showOnboarding = onboardingURL != nil
+                isConfiguringStripe = false
             }
         } catch {
             await MainActor.run {
                 errorMessage = "Erro ao iniciar onboarding: \(error.localizedDescription)"
                 showError = true
+                isConfiguringStripe = false
             }
         }
     }
@@ -305,32 +406,54 @@ struct DoctorProfileView: View {
         }
     }
     
-    private func loadStripeAccountId() async {
+    private func checkStripeStatus() async {
         do {
-            let doc = try await db.collection("doutores").document(currentUser.id).getDocument()
-            if let data = doc.data(), let acct = data["stripeAccountId"] as? String {
-                await MainActor.run { stripeAccountId = acct }
+            let document = try await db.collection("doutores").document(currentUser.id).getDocument()
+            if let data = document.data() {
+                await MainActor.run {
+                    stripeConfigured = data["stripeConfigured"] as? Bool ?? false
+                    stripeAccountId = data["stripeAccountId"] as? String ?? ""
+                    
+                    // Mostrar onboarding se Stripe não estiver configurado e ainda não foi mostrado nesta sessão
+                    if !stripeConfigured && !hasShownOnboardingThisSession {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                            showStripeOnboarding = true
+                            hasShownOnboardingThisSession = true
+                        }
+                    }
+                }
             }
         } catch {
-            print("Erro ao carregar Stripe Account ID: \(error)")
+            print("Erro ao verificar status do Stripe: \(error)")
         }
     }
-
-    private func saveStripeAccountId() async {
-        let acct = stripeAccountId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard acct.hasPrefix("acct_") else {
-            await MainActor.run {
-                errorMessage = "Account ID inválido. Deve começar com 'acct_'"
-                showError = true
-            }
-            return
+    
+    private func saveStripeConfiguration(accountId: String) async {
+        await MainActor.run {
+            isConfiguringStripe = true
         }
+        
         do {
-            try await db.collection("doutores").document(currentUser.id).setData(["stripeAccountId": acct], merge: true)
+            try await db.collection("doutores").document(currentUser.id).updateData([
+                "stripeAccountId": accountId,
+                "stripeConfigured": true,
+                "onboardingCompleted": true
+            ])
+            
+            await MainActor.run {
+                stripeAccountId = accountId
+                stripeConfigured = true
+                isConfiguringStripe = false
+                showStripeConfig = false
+            }
+            
+            // Carregar saldo após configurar o Stripe
+            await loadAccountBalance()
         } catch {
             await MainActor.run {
-                errorMessage = "Erro ao salvar Account ID: \(error.localizedDescription)"
+                errorMessage = "Erro ao salvar configuração: \(error.localizedDescription)"
                 showError = true
+                isConfiguringStripe = false
             }
         }
     }
@@ -430,8 +553,41 @@ struct DoctorProfileView: View {
         }
         isLoading = false
     }
+    
+    private func loadAccountBalance() async {
+        guard stripeConfigured, !stripeAccountId.isEmpty else { return }
+        
+        await MainActor.run {
+            isLoadingBalance = true
+        }
+        
+        do {
+            let balance = try await StripeService.shared.getAccountBalance(providerAccountId: stripeAccountId)
+            await MainActor.run {
+                accountBalance = balance
+                isLoadingBalance = false
+            }
+        } catch {
+            await MainActor.run {
+                errorMessage = "Erro ao carregar saldo: \(error.localizedDescription)"
+                showError = true
+                isLoadingBalance = false
+            }
+        }
+    }
+    
+    private func formatCurrency(amount: Int, currency: String) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = currency.uppercased()
+        
+        // Converter de centavos para valor decimal
+        let decimalAmount = Double(amount) / 100.0
+        
+        return formatter.string(from: NSNumber(value: decimalAmount)) ?? "€0,00"
+    }
 }
 
 #Preview {
     DoctorProfileView(user: UserModel(id: "123", email: "preview@example.com", userType: .doctor, name: "Dr. Preview", createdAt: Date()))
-} 
+}

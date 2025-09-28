@@ -3,6 +3,7 @@ import FirebaseFirestore
 import FirebaseAuth
 
 class DoctorService: ObservableObject {
+    private let notificationService = NotificationService.shared
     @Published var pendingRequests: [ConsultationRequest] = []
     @Published var acceptedPatients: [ConsultationRequest] = []
     @Published var isLoading = false
@@ -198,6 +199,12 @@ class DoctorService: ObservableObject {
             let status = accept ? "Agendada" : "Cancelada"
             print("🔥 Status que será salvo: \(status)")
             
+            // Obter informações da consulta para notificação
+            let appointmentDoc = try await db.collection("appointments").document(requestId).getDocument()
+            let data = appointmentDoc.data() ?? [:]
+            let patientId = data["patientId"] as? String ?? ""
+            let doctorName = data["doctorName"] as? String ?? ""
+            
             // Atualiza o status da consulta
             try await db.collection("appointments")
                 .document(requestId)
@@ -205,6 +212,17 @@ class DoctorService: ObservableObject {
                     "status": status,
                     "updatedAt": Timestamp(date: Date())
                 ])
+            
+            // Enviar notificação para o paciente se a consulta foi aceita
+            if accept && !patientId.isEmpty && !doctorName.isEmpty {
+                let date = (data["date"] as? Timestamp)?.dateValue() ?? Date()
+                notificationService.sendAppointmentNotification(
+                    patientId: patientId,
+                    doctorName: doctorName,
+                    appointmentId: requestId,
+                    date: date
+                )
+            }
             
             print("🔥 Consulta \(accept ? "aceita" : "recusada") com sucesso - Status salvo: \(status)")
             
@@ -230,4 +248,4 @@ class DoctorService: ObservableObject {
     deinit {
         listener?.remove()
     }
-} 
+}

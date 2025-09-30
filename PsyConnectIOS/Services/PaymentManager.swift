@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Firebase
+import FirebaseAuth
 import SafariServices
 #if canImport(StripePaymentSheet)
 import StripePaymentSheet
@@ -12,10 +13,37 @@ class PaymentManager: ObservableObject {
     @Published var isProcessingPayment = false
     @Published var paymentError: String?
 
-    private init() {}
+    init() {}
 
     // MARK: - Main Payment Method
-    func processPayment(doctorId: String, doctorName: String, appointmentId: String? = nil, amount: Int = 5000, onSuccess: @escaping (_ paymentIntentId: String) -> Void, onFailure: @escaping (_ error: String) -> Void) async {
+    func processPayment(for doctor: Doctor, scheduledStartTime: Date, scheduledEndTime: Date) async -> Bool {
+        return await withCheckedContinuation { continuation in
+            Task {
+                let appointmentId = UUID().uuidString
+                let amount = doctor.priceEurCents ?? 5000
+                
+                await processPayment(
+                    doctorId: doctor.id,
+                    doctorName: doctor.name,
+                    appointmentId: appointmentId,
+                    amount: amount,
+                    scheduledStartTime: scheduledStartTime,
+                    scheduledEndTime: scheduledEndTime,
+                    onSuccess: { _ in
+                        continuation.resume(returning: true)
+                    },
+                    onFailure: { _ in
+                        continuation.resume(returning: false)
+                    }
+                )
+            }
+        }
+    }
+    
+    func processPayment(doctorId: String, doctorName: String, appointmentId: String? = nil, amount: Int = 5000, scheduledStartTime: Date? = nil, scheduledEndTime: Date? = nil, onSuccess: @escaping (_ paymentIntentId: String) -> Void, onFailure: @escaping (_ error: String) -> Void) async {
+        
+        print("💳 PaymentManager: Iniciando processamento de pagamento")
+        print("💳 PaymentManager: DoctorId: \(doctorId), Amount: \(amount)")
         
         isProcessingPayment = true
         paymentError = nil
@@ -23,17 +51,22 @@ class PaymentManager: ObservableObject {
         do {
             // Generate appointment ID if not provided
             let finalAppointmentId = appointmentId ?? UUID().uuidString
+            print("💳 PaymentManager: AppointmentId gerado: \(finalAppointmentId)")
             
             // Fetch doctor's Stripe account ID from Firestore
+            print("💳 PaymentManager: Buscando Stripe Account ID do médico...")
             let doctorStripeAccountId = try await fetchDoctorStripeAccountId(doctorId: doctorId)
+            print("💳 PaymentManager: Stripe Account ID obtido: \(doctorStripeAccountId)")
             
             // Create secure payment intent through API
+            print("💳 PaymentManager: Criando Payment Intent...")
             let response = try await StripeService.shared.createPaymentIntent(
                 doctorId: doctorId,
                 appointmentId: finalAppointmentId,
                 amount: amount,
                 providerAccountId: doctorStripeAccountId
             )
+            print("💳 PaymentManager: Payment Intent criado com sucesso")
             
             let clientSecret = response.clientSecret
             let paymentIntentId = response.paymentIntentId
@@ -43,7 +76,11 @@ class PaymentManager: ObservableObject {
             await presentPaymentSheet(
                 clientSecret: clientSecret,
                 paymentIntentId: paymentIntentId,
+                doctorId: doctorId,
                 doctorName: doctorName,
+                appointmentId: finalAppointmentId,
+                scheduledStartTime: scheduledStartTime,
+                scheduledEndTime: scheduledEndTime,
                 onSuccess: onSuccess,
                 onFailure: onFailure
             )
@@ -61,7 +98,51 @@ class PaymentManager: ObservableObject {
 #endif
         } catch {
             await MainActor.run {
-                let errorMessage = "Erro de conexão: \(error.localizedDescription)"
+                print("❌ PaymentManager: Erro no processamento do pagamento: \(error)")
+                print("❌ PaymentManager: Tipo do erro: \(type(of: error))")
+                
+                var errorMessage: String
+                
+                if let paymentError = error as? PaymentError {
+                    switch paymentError {
+                    case .doctorNotFound:
+                        errorMessage = "Médico não encontrado no sistema. Verifique se o médico está cadastrado."
+                    case .stripeAccountNotConfigured:
+                        errorMessage = "O médico ainda não configurou sua conta para receber pagamentos. Entre em contato com o suporte."
+                    case .missingDoctorInfo:
+                        errorMessage = "Informações do médico incompletas. Entre em contato com o suporte."
+                    case .firestoreError(let message):
+                        errorMessage = "Erro no banco de dados: \(message)"
+                    }
+                } else if let stripeError = error as? StripeError {
+                    switch stripeError {
+                    case .networkError:
+                        errorMessage = "Erro no processamento do pagamento. Verifique sua conexão com a internet e tente novamente."
+                    case .paymentFailed:
+                        errorMessage = "Falha no pagamento. Verifique os dados do cartão e tente novamente."
+                    case .doctorNotConfigured:
+                        errorMessage = "O médico ainda não configurou sua conta para receber pagamentos. Entre em contato com o suporte."
+                    case .invalidResponse:
+                        errorMessage = "Erro interno do servidor. Tente novamente em alguns instantes."
+                    case .serverUnavailable:
+                        errorMessage = "Servidor temporariamente indisponível. Aguarde alguns segundos e tente novamente."
+                    }
+                } else if let urlError = error as? URLError {
+                    switch urlError.code {
+                    case .networkConnectionLost:
+                        errorMessage = "Conexão perdida durante o pagamento. Verifique sua internet e tente novamente."
+                    case .notConnectedToInternet:
+                        errorMessage = "Sem conexão com a internet. Verifique sua conexão e tente novamente."
+                    case .timedOut:
+                        errorMessage = "Tempo limite excedido. Verifique sua conexão e tente novamente."
+                    default:
+                        errorMessage = "Erro de conexão: \(urlError.localizedDescription)"
+                    }
+                } else {
+                    errorMessage = "Erro inesperado: \(error.localizedDescription)"
+                }
+                
+                print("❌ PaymentManager: Mensagem de erro para o usuário: \(errorMessage)")
                 paymentError = errorMessage
                 onFailure(errorMessage)
                 isProcessingPayment = false
@@ -71,7 +152,7 @@ class PaymentManager: ObservableObject {
 
 #if canImport(StripePaymentSheet)
     // MARK: - Native Payment Sheet
-    private func presentPaymentSheet(clientSecret: String, paymentIntentId: String, doctorName: String, onSuccess: @escaping (_ paymentIntentId: String) -> Void, onFailure: @escaping (_ error: String) -> Void) async {
+    private func presentPaymentSheet(clientSecret: String, paymentIntentId: String, doctorId: String, doctorName: String, appointmentId: String, scheduledStartTime: Date?, scheduledEndTime: Date?, onSuccess: @escaping (_ paymentIntentId: String) -> Void, onFailure: @escaping (_ error: String) -> Void) async {
         
         var configuration = PaymentSheet.Configuration()
         configuration.merchantDisplayName = "PsyConnect - \(doctorName)"
@@ -98,6 +179,18 @@ class PaymentManager: ObservableObject {
                 
                 switch result {
                 case .completed:
+                    // Create appointment with scheduled times if provided
+                    if let startTime = scheduledStartTime, let endTime = scheduledEndTime {
+                        Task {
+                            await self?.createScheduledAppointment(
+                                doctorId: doctorId,
+                                appointmentId: appointmentId,
+                                startTime: startTime,
+                                endTime: endTime,
+                                paymentIntentId: paymentIntentId
+                            )
+                        }
+                    }
                     onSuccess(paymentIntentId)
                 case .canceled:
                     self?.paymentError = "Pagamento cancelado"
@@ -150,34 +243,50 @@ class PaymentManager: ObservableObject {
     
     // MARK: - Firestore Helper
     private func fetchDoctorStripeAccountId(doctorId: String) async throws -> String {
+        print("🔍 PaymentManager: Buscando Stripe Account ID para o médico: \(doctorId)")
         let db = Firestore.firestore()
         let doctorRef = db.collection("doutores").document(doctorId)
         
         do {
             let document = try await doctorRef.getDocument()
+            print("🔍 PaymentManager: Documento do médico existe: \(document.exists)")
             
             guard document.exists else {
+                print("❌ PaymentManager: Médico não encontrado no Firestore")
                 throw PaymentError.doctorNotFound
             }
             
             guard let data = document.data() else {
+                print("❌ PaymentManager: Dados do médico não encontrados")
                 throw PaymentError.doctorNotFound
             }
             
+            print("🔍 PaymentManager: Dados do médico: \(data)")
+            
             // Check if doctor has a manually configured Stripe account
-            if let stripeAccountId = data["stripeAccountId"] as? String, 
+            let stripeAccountId = data["stripeAccountId"] as? String
+            let stripeConfigured = data["stripeConfigured"] as? Bool
+            
+            print("🔍 PaymentManager: stripeAccountId: \(stripeAccountId ?? "nil")")
+            print("🔍 PaymentManager: stripeConfigured: \(stripeConfigured ?? false)")
+            
+            if let stripeAccountId = stripeAccountId, 
                !stripeAccountId.isEmpty,
-               let stripeConfigured = data["stripeConfigured"] as? Bool,
+               let stripeConfigured = stripeConfigured,
                stripeConfigured {
+                print("✅ PaymentManager: Stripe Account ID encontrado: \(stripeAccountId)")
                 return stripeAccountId
             }
             
             // If no Stripe account configured, throw error
-            print("Doctor doesn't have Stripe account configured. Manual configuration required.")
+            print("❌ PaymentManager: Médico não tem conta Stripe configurada. Configuração manual necessária.")
             throw PaymentError.stripeAccountNotConfigured
             
         } catch {
-            print("Error fetching/creating doctor Stripe account ID: \(error)")
+            print("❌ PaymentManager: Erro ao buscar/criar Stripe Account ID do médico: \(error)")
+            if error is PaymentError {
+                throw error
+            }
             throw PaymentError.firestoreError(error.localizedDescription)
         }
     }
@@ -190,6 +299,40 @@ class PaymentManager: ObservableObject {
         } catch {
             print("Error checking payment status: \(error)")
             return false
+        }
+    }
+    
+    // MARK: - Scheduled Appointment Creation
+    private func createScheduledAppointment(doctorId: String, appointmentId: String, startTime: Date, endTime: Date, paymentIntentId: String) async {
+        do {
+            guard let currentUserId = Auth.auth().currentUser?.uid else {
+                print("Error: No authenticated user")
+                return
+            }
+            
+            // Create appointment in PatientService
+            let patientService = PatientService()
+            try await patientService.createPaidAppointment(
+                doctorId: doctorId,
+                appointmentId: appointmentId,
+                scheduledStartTime: startTime,
+                scheduledEndTime: endTime,
+                paymentIntentId: paymentIntentId
+            )
+            
+            // Book the time slot using DoctorAvailabilityService
+            let availabilityService = DoctorAvailabilityService()
+            try await availabilityService.bookTimeSlot(
+                doctorId: doctorId,
+                patientId: currentUserId,
+                startTime: startTime,
+                endTime: endTime,
+                appointmentId: appointmentId
+            )
+            
+            print("Scheduled appointment created successfully")
+        } catch {
+            print("Error creating scheduled appointment: \(error)")
         }
     }
 }

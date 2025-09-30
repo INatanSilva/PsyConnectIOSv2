@@ -45,10 +45,9 @@ struct PaymentIntentRequest: Codable {
     let amount: Int
     let currency: String
     let providerAccountId: String
-    let platformFeeAmount: Int
-    let appointmentId: String?
+    let description: String
+    let appointmentId: String
     let paymentMethodTypes: [String]
-    let description: String?
 }
 
 struct CheckoutSessionRequest: Codable {
@@ -83,8 +82,30 @@ struct PlatformConfigRequest: Codable {
 class StripeService {
     static let shared = StripeService()
     private let baseURL = "https://stripe-backend-psyconnect.onrender.com"
+    private let platformConfigURL = "https://stripe-backend-psyconnect.onrender.com/api/platform-config"
+    private let createPaymentIntentURL = "https://stripe-backend-psyconnect.onrender.com/api/create-payment-intent"
     
     private init() {}
+    
+    // MARK: - Server Health Check
+    private func pingServer() async {
+        print("🏥 StripeService: Verificando se o servidor está acordado...")
+        
+        guard let url = URL(string: "\(baseURL)/health") else { return }
+        
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 10
+        
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse {
+                print("🏥 StripeService: Servidor respondeu com status: \(httpResponse.statusCode)")
+            }
+        } catch {
+            print("🏥 StripeService: Ping falhou, mas continuando: \(error)")
+        }
+    }
     
     // MARK: - Platform Configuration (Dynamic Fee)
     func getPlatformConfig(amount: Int, currency: String = "eur") async throws -> PlatformConfigResponse {
@@ -93,50 +114,76 @@ class StripeService {
             currency: currency
         )
         
-        guard let url = URL(string: "\(baseURL)/api/platform-config") else {
+        print("🔍 StripeService: URL para platform-config: '\(platformConfigURL)'")
+        
+        guard let url = URL(string: platformConfigURL) else {
+            print("❌ StripeService: Invalid URL for platform config: '\(platformConfigURL)'")
             throw StripeError.invalidResponse
         }
         
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        urlRequest.timeoutInterval = 30 // Timeout de 30 segundos
+        
+        print("🔍 StripeService: URLRequest.url: '\(urlRequest.url?.absoluteString ?? "nil")'")
         
         let encoder = JSONEncoder()
         urlRequest.httpBody = try encoder.encode(request)
         
-        print("🔍 StripeService: Requesting platform config for amount: \(amount) \(currency)")
+        // Implementar retry com backoff exponencial
+        let maxRetries = 3
+        var lastError: Error?
         
-        do {
-            let (data, response) = try await URLSession.shared.data(for: urlRequest)
-            
-            guard let httpResponse = response as? HTTPURLResponse else {
-                print("❌ StripeService: Invalid HTTP response for platform config")
-                throw StripeError.networkError
-            }
-            
-            print("📡 StripeService: Platform config response status: \(httpResponse.statusCode)")
-            
-            if let responseString = String(data: data, encoding: .utf8) {
-                print("📡 StripeService: Platform config response: \(responseString)")
-            }
-            
-            if httpResponse.statusCode == 200 {
-                let decoder = JSONDecoder()
-                let configResponse = try decoder.decode(PlatformConfigResponse.self, from: data)
-                print("✅ StripeService: Platform fee configured - Amount: \(configResponse.platformFeeAmount), Type: \(configResponse.feeType)")
-                return configResponse
-            } else {
-                // Try to decode error message
-                if let errorData = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let errorMessage = errorData["error"] as? String {
-                    print("❌ StripeService: Platform Config API Error: \(errorMessage)")
+        for attempt in 1...maxRetries {
+            do {
+                print("🔄 StripeService: Tentativa \(attempt) de \(maxRetries) para obter configuração da plataforma")
+                
+                let (data, response) = try await URLSession.shared.data(for: urlRequest)
+                
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    print("❌ StripeService: Invalid HTTP response for platform config")
+                    throw StripeError.networkError
                 }
-                throw StripeError.invalidResponse
+                
+                print("📡 StripeService: Platform config response status: \(httpResponse.statusCode)")
+                
+                if httpResponse.statusCode == 200 {
+                    let decoder = JSONDecoder()
+                    let platformConfig = try decoder.decode(PlatformConfigResponse.self, from: data)
+                    print("✅ StripeService: Platform config retrieved successfully")
+                    return platformConfig
+                } else {
+                    if let responseString = String(data: data, encoding: .utf8) {
+                        print("❌ StripeService: Platform config error response: \(responseString)")
+                    }
+                    throw StripeError.invalidResponse
+                }
+            } catch {
+                lastError = error
+                print("❌ StripeService: Tentativa \(attempt) falhou: \(error)")
+                
+                // Se não é a última tentativa, aguardar antes de tentar novamente
+                if attempt < maxRetries {
+                    let delay = Double(attempt) * 2.0 // Backoff exponencial: 2s, 4s, 6s
+                    print("⏳ StripeService: Aguardando \(delay) segundos antes da próxima tentativa...")
+                    try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
             }
-        } catch {
-            print("❌ StripeService: Network error in platform config: \(error)")
-            throw StripeError.networkError
         }
+        
+        // Se todas as tentativas falharam, usar valores padrão
+        print("⚠️ StripeService: Todas as tentativas falharam, usando configuração padrão")
+        print("❌ StripeService: Último erro: \(lastError?.localizedDescription ?? "Desconhecido")")
+        
+        // Retornar configuração padrão baseada no valor testado
+        let defaultPlatformFeeAmount = Int(Double(amount) * 0.03) // 3% como padrão
+        return PlatformConfigResponse(
+            platformFeeAmount: defaultPlatformFeeAmount,
+            platformFeePercentage: 3.0,
+            currency: currency,
+            feeType: "percentage"
+        )
     }
     
     // MARK: - Doctor Onboarding (Secure)
@@ -248,80 +295,134 @@ class StripeService {
     
     // MARK: - Payment Intent Creation (Secure)
     func createPaymentIntent(doctorId: String, appointmentId: String, amount: Int = 5000, providerAccountId: String) async throws -> PaymentIntentResponse {
-        // Obter configuração da taxa da plataforma dinamicamente da API
-        let platformConfig = try await getPlatformConfig(amount: amount, currency: "eur")
+        print("💳 StripeService: Iniciando criação do Payment Intent")
+        
+        // Primeiro, tentar acordar o servidor (Render free tier)
+        await pingServer()
         
         let request = PaymentIntentRequest(
             amount: amount,
             currency: "eur",
             providerAccountId: providerAccountId,
-            platformFeeAmount: platformConfig.platformFeeAmount,
+            description: "Consulta médica - \(appointmentId)",
             appointmentId: appointmentId,
-            paymentMethodTypes: ["card"],
-            description: "Consulta médica - \(appointmentId)"
+            paymentMethodTypes: ["card"]
         )
         
-        let urlString = "\(baseURL)/api/create-payment-intent"
-        print("🔍 StripeService: Constructing URL: '\(urlString)'")
-        print("🔍 StripeService: baseURL characters: \(Array(baseURL))")
-        print("🔍 StripeService: urlString characters: \(Array(urlString))")
+        print("🔍 StripeService: URL para create-payment-intent: '\(createPaymentIntentURL)'")
         
-        guard let url = URL(string: urlString) else {
-            print("❌ StripeService: Failed to create URL from string: '\(urlString)'")
+        guard let url = URL(string: createPaymentIntentURL) else {
+            print("❌ StripeService: Failed to create URL from string: '\(createPaymentIntentURL)'")
             throw StripeError.invalidResponse
         }
         
-        print("🔍 StripeService: Final URL: '\(url.absoluteString)'")
-        var urlRequest = URLRequest(url: url)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // Retry logic para lidar com Render free tier
+        let maxRetries = 3
+        var lastError: Error?
         
-        print("🔍 StripeService: URLRequest URL before encoding: '\(urlRequest.url?.absoluteString ?? "nil")'")
-        
-        let encoder = JSONEncoder()
-        urlRequest.httpBody = try encoder.encode(request)
-        
-        print("🔍 StripeService: URLRequest URL after encoding: '\(urlRequest.url?.absoluteString ?? "nil")'")
-        
-        if let httpBody = urlRequest.httpBody, let bodyString = String(data: httpBody, encoding: .utf8) {
-            print("🔍 StripeService: Request body: \(bodyString)")
-        }
-        
-        do {
-            let (data, response) = try await URLSession.shared.data(for: urlRequest)
+        for attempt in 1...maxRetries {
+            print("🔄 StripeService: Tentativa \(attempt) de \(maxRetries)")
             
-            guard let httpResponse = response as? HTTPURLResponse else {
-                print("❌ StripeService: Invalid HTTP response for payment intent")
-                throw StripeError.networkError
-            }
-            
-            print("📡 StripeService: Payment intent response status: \(httpResponse.statusCode)")
-            
-            if let responseString = String(data: data, encoding: .utf8) {
-                print("📡 StripeService: Payment intent response: \(responseString)")
-            }
-            
-            if httpResponse.statusCode == 200 {
-                let decoder = JSONDecoder()
-                let response = try decoder.decode(PaymentIntentResponse.self, from: data)
+            do {
+                var urlRequest = URLRequest(url: url)
+                urlRequest.httpMethod = "POST"
+                urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                // Timeout mais longo para dar tempo ao Render acordar
+                urlRequest.timeoutInterval = attempt == 1 ? 60 : 30
                 
-                // Inicializar o Stripe com a chave publishable recebida
-                StripeAPI.defaultPublishableKey = response.publishableKey
-                print("🔑 StripeService: Stripe inicializado com publishableKey: \(response.publishableKey)")
+                print("🔍 StripeService: URLRequest.url para Payment Intent: '\(urlRequest.url?.absoluteString ?? "nil")'")
                 
-                return response
-            } else {
-                // Try to decode error message
-                if let errorData = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                   let errorMessage = errorData["error"] as? String {
-                    print("❌ StripeService: Payment Intent API Error: \(errorMessage)")
+                let encoder = JSONEncoder()
+                urlRequest.httpBody = try encoder.encode(request)
+                
+                if let httpBody = urlRequest.httpBody, let bodyString = String(data: httpBody, encoding: .utf8) {
+                    print("🔍 StripeService: Request body: \(bodyString)")
                 }
-                throw StripeError.paymentFailed
+                
+                let (data, response) = try await URLSession.shared.data(for: urlRequest)
+                
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    print("❌ StripeService: Invalid HTTP response for payment intent")
+                    throw StripeError.networkError
+                }
+                
+                print("📡 StripeService: Payment intent response status: \(httpResponse.statusCode)")
+                
+                if let responseString = String(data: data, encoding: .utf8) {
+                    print("📡 StripeService: Payment intent response: \(responseString)")
+                }
+                
+                if httpResponse.statusCode == 200 {
+                    let decoder = JSONDecoder()
+                    let response = try decoder.decode(PaymentIntentResponse.self, from: data)
+                    
+                    // Inicializar o Stripe com a chave publishable recebida
+                    StripeAPI.defaultPublishableKey = response.publishableKey
+                    print("🔑 StripeService: Stripe inicializado com publishableKey: \(response.publishableKey)")
+                    print("✅ StripeService: Payment Intent criado com sucesso")
+                    
+                    return response
+                } else {
+                    // Try to decode error message
+                    if let errorData = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                       let errorMessage = errorData["error"] as? String {
+                        print("❌ StripeService: Payment Intent API Error: \(errorMessage)")
+                    }
+                    throw StripeError.paymentFailed
+                }
+                
+            } catch let error as StripeError {
+                // Re-throw StripeError as is (não fazer retry para erros de API)
+                print("❌ StripeService: StripeError no Payment Intent: \(error.localizedDescription)")
+                throw error
+            } catch {
+                lastError = error
+                print("❌ StripeService: Erro na tentativa \(attempt): \(error)")
+                print("❌ StripeService: Tipo do erro: \(type(of: error))")
+                
+                // Verificar se é um erro de rede que justifica retry
+                if let urlError = error as? URLError {
+                    switch urlError.code {
+                    case .networkConnectionLost:
+                        print("❌ StripeService: Conexão de rede perdida - tentando novamente...")
+                    case .notConnectedToInternet:
+                        print("❌ StripeService: Sem conexão com a internet - tentando novamente...")
+                    case .timedOut:
+                        print("❌ StripeService: Timeout na requisição - tentando novamente...")
+                    default:
+                        print("❌ StripeService: Erro de URL: \(urlError.localizedDescription)")
+                    }
+                    
+                    // Se não é a última tentativa, aguardar antes de tentar novamente
+                    if attempt < maxRetries {
+                        let delay = Double(attempt) * 2.0 // Backoff exponencial
+                        print("⏳ StripeService: Aguardando \(delay) segundos antes da próxima tentativa...")
+                        try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                        continue
+                    }
+                } else {
+                    // Para outros tipos de erro, não fazer retry
+                    break
+                }
             }
-        } catch {
-            print("❌ StripeService: Network error in payment intent: \(error)")
-            throw StripeError.networkError
         }
+        
+        // Se chegou aqui, todas as tentativas falharam
+        print("❌ StripeService: Todas as \(maxRetries) tentativas falharam")
+        if let lastError = lastError {
+            print("❌ StripeService: Último erro: \(lastError)")
+            
+            // Se foi um erro de rede específico, usar serverUnavailable
+            if let urlError = lastError as? URLError {
+                switch urlError.code {
+                case .networkConnectionLost, .notConnectedToInternet, .timedOut:
+                    throw StripeError.serverUnavailable
+                default:
+                    break
+                }
+            }
+        }
+        throw StripeError.networkError
     }
     
     // MARK: - Payment Status Check (Secure)
@@ -456,6 +557,7 @@ enum StripeError: LocalizedError {
     case paymentFailed
     case networkError
     case doctorNotConfigured
+    case serverUnavailable
     
     var errorDescription: String? {
         switch self {
@@ -467,6 +569,8 @@ enum StripeError: LocalizedError {
             return "Erro de conexão"
         case .doctorNotConfigured:
             return "Médico não configurado para receber pagamentos"
+        case .serverUnavailable:
+            return "Servidor temporariamente indisponível. Tente novamente em alguns segundos."
         }
     }
 }

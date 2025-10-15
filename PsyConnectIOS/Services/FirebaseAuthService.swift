@@ -94,34 +94,9 @@ class FirebaseAuthService: ObservableObject {
                 throw firestoreError
             }
             
-            // If it's a doctor, try to create Stripe account (this is optional and can fail)
+            // Doctors: do not auto-create Stripe accounts at signup
             if userType == .doctor {
-                print("Creating Stripe account for doctor: \(name)")
-                do {
-                    let stripeAccountId = try await StripeService.shared.createDoctorStripeAccount(
-                        doctorId: result.user.uid,
-                        email: email,
-                        name: name
-                    )
-                    print("Stripe account created successfully with ID: \(stripeAccountId)")
-                    
-                    // Update user data with Stripe information
-                    let stripeUpdateData: [String: Any] = [
-                        "stripeAccountId": stripeAccountId,
-                        "stripeConfigured": true,
-                        "onboardingCompleted": true
-                    ]
-                    
-                    try await db.collection(collection).document(result.user.uid).updateData(stripeUpdateData)
-                    print("✅ Stripe account information updated in Firestore")
-                    
-                } catch {
-                    print("⚠️ Warning: Failed to create Stripe account during registration: \(error.localizedDescription)")
-                    print("⚠️ User registration completed successfully, but Stripe account creation failed")
-                    print("⚠️ Doctor can configure Stripe account later from profile settings")
-                    // Don't fail the registration if Stripe account creation fails
-                    // The account can be created later when needed
-                }
+                print("ℹ️ Conta Stripe não será criada automaticamente. Configure pelo perfil do médico.")
             }
             
         } catch {

@@ -85,6 +85,17 @@ class StripeService {
     private let platformConfigURL = "https://stripe-backend-psyconnect.onrender.com/api/platform-config"
     private let createPaymentIntentURL = "https://stripe-backend-psyconnect.onrender.com/api/create-payment-intent"
     
+    // Custom URLSession to improve resilience on unstable networks
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.waitsForConnectivity = true
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 60
+        config.allowsExpensiveNetworkAccess = true
+        config.allowsConstrainedNetworkAccess = true
+        return URLSession(configuration: config)
+    }()
+    
     private init() {}
     
     // MARK: - Server Health Check
@@ -299,6 +310,8 @@ class StripeService {
         
         // Primeiro, tentar acordar o servidor (Render free tier)
         await pingServer()
+        // Pequeno delay para permitir que o servidor acorde totalmente antes da primeira tentativa
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
         
         let request = PaymentIntentRequest(
             amount: amount,
@@ -510,44 +523,63 @@ class StripeService {
     
     // MARK: - Account Balance
     func getAccountBalance(providerAccountId: String) async throws -> BalanceResponse {
+        // Acordar servidor (Render free tier) para evitar quedas de conexão
+        await pingServer()
+
         guard let url = URL(string: "\(baseURL)/api/account-balance") else {
             throw StripeError.invalidResponse
         }
-        
+
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        
+        urlRequest.timeoutInterval = 30
+
         let requestBody = ["providerAccountId": providerAccountId]
-        let jsonData = try JSONSerialization.data(withJSONObject: requestBody)
-        urlRequest.httpBody = jsonData
-        
+        urlRequest.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
+
         print("🔍 StripeService: Fetching balance for account: \(providerAccountId)")
-        
-        do {
-            let (data, response) = try await URLSession.shared.data(for: urlRequest)
-            
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw StripeError.networkError
-            }
-            
-            print("📡 StripeService: Balance response status: \(httpResponse.statusCode)")
-            
-            if httpResponse.statusCode == 200 {
-                let decoder = JSONDecoder()
-                let balanceResponse = try decoder.decode(BalanceResponse.self, from: data)
-                print("💰 StripeService: Balance fetched successfully")
-                return balanceResponse
-            } else {
-                if let errorString = String(data: data, encoding: .utf8) {
-                    print("❌ StripeService: Balance error: \(errorString)")
+
+        // Retry com backoff exponencial para conexões instáveis
+        let maxRetries = 3
+        var lastError: Error?
+
+        for attempt in 1...maxRetries {
+            do {
+                print("🔄 StripeService: Tentativa \(attempt) de \(maxRetries) para obter saldo")
+                print("🔍 StripeService: Balance request URL: \(urlRequest.url?.absoluteString ?? "nil")")
+                let (data, response) = try await session.data(for: urlRequest)
+
+                guard let httpResponse = response as? HTTPURLResponse else {
+                    throw StripeError.networkError
                 }
-                throw StripeError.invalidResponse
+
+                print("📡 StripeService: Balance response status: \(httpResponse.statusCode)")
+
+                if httpResponse.statusCode == 200 {
+                    let decoder = JSONDecoder()
+                    let balanceResponse = try decoder.decode(BalanceResponse.self, from: data)
+                    print("💰 StripeService: Balance fetched successfully")
+                    return balanceResponse
+                } else {
+                    if let errorString = String(data: data, encoding: .utf8) {
+                        print("❌ StripeService: Balance error: \(errorString)")
+                    }
+                    lastError = StripeError.invalidResponse
+                }
+            } catch {
+                print("❌ StripeService: Network error in balance (tentativa \(attempt)): \(error)")
+                lastError = error
             }
-        } catch {
-            print("❌ StripeService: Network error in balance: \(error)")
-            throw StripeError.networkError
+
+            // Backoff simples antes da próxima tentativa
+            let delaySeconds = Double(attempt) // 1s, 2s, 3s
+            try? await Task.sleep(nanoseconds: UInt64(delaySeconds * 1_000_000_000))
         }
+
+        // Se todas tentativas falharem, retornar erro de rede
+        print("⚠️ StripeService: Todas as tentativas falharam ao obter saldo. Último erro: \(lastError?.localizedDescription ?? "Desconhecido")")
+        throw StripeError.networkError
     }
 }
 

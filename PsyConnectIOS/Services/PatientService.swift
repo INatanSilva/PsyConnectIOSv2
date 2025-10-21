@@ -303,4 +303,43 @@ func fetchPromotedDoctors() async throws {
         ]
         try await db.collection("appointments").addDocument(data: appointmentData)
     }
+    
+    // Versão com horários específicos para consultas agendadas
+    func createPaidAppointment(doctorId: String, appointmentId: String, scheduledStartTime: Date, scheduledEndTime: Date, paymentIntentId: String) async throws {
+        guard let currentUserId = Auth.auth().currentUser?.uid else {
+            throw NSError(domain: "PatientService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Usuário não autenticado"])
+        }
+        
+        // Buscar informações do doutor
+        let doctorDoc = try await db.collection("doutores").document(doctorId).getDocument()
+        guard let doctorData = doctorDoc.data(),
+              let doctorName = doctorData["name"] as? String else {
+            throw NSError(domain: "PatientService", code: 404, userInfo: [NSLocalizedDescriptionKey: "Doutor não encontrado"])
+        }
+        
+        // Buscar informações do paciente
+        let patientDoc = try await db.collection("pacientes").document(currentUserId).getDocument()
+        let patientName = (patientDoc.data()?["name"] as? String) ?? "Paciente"
+        
+        let appointmentData: [String: Any] = [
+            "doctorId": doctorId,
+            "doctorName": doctorName,
+            "patientId": currentUserId,
+            "patientName": patientName,
+            "status": "Agendada", // Status para consultas com horário definido
+            "createdAt": Timestamp(date: Date()),
+            "date": Timestamp(date: scheduledStartTime),
+            "time": "\(PortugalDateUtils.formatTime(scheduledStartTime)) - \(PortugalDateUtils.formatTime(scheduledEndTime))",
+            "startTime": Timestamp(date: scheduledStartTime),
+            "endTime": Timestamp(date: scheduledEndTime),
+            "type": "scheduled_appointment",
+            "payment": [
+                "paymentIntentId": paymentIntentId,
+                "currency": "EUR",
+                "status": "succeeded"
+            ]
+        ]
+        
+        try await db.collection("appointments").document(appointmentId).setData(appointmentData)
+    }
 }

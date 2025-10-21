@@ -442,6 +442,9 @@ struct DoctorCard: View {
     @State private var profileImage: UIImage?
     @State private var isLoading = false
     @State private var showingConnectionAlert = false
+    @State private var showingCalendarSelection = false
+    @State private var selectedStartTime: Date?
+    @State private var selectedEndTime: Date?
     @State private var errorMessage: String?
     @State private var showAwaitingConfirmation = false
     @EnvironmentObject private var patientService: PatientService
@@ -511,7 +514,7 @@ struct DoctorCard: View {
                 
                 // Connect Button
                 Button(action: {
-                    showingConnectionAlert = true
+                    showingCalendarSelection = true
                 }) {
                     HStack {
                         Spacer()
@@ -541,6 +544,47 @@ struct DoctorCard: View {
                     .background(Color.black.opacity(0.4))
                     .clipShape(Circle())
                     .padding(8)
+            }
+        }
+        .sheet(isPresented: $showingCalendarSelection) {
+            CalendarSelectionView(doctor: doctor) { startTime, endTime in
+                Task {
+                    isLoading = true
+                    defer {
+                        isLoading = false
+                        showingCalendarSelection = false
+                    }
+                    let success = await PaymentManager.shared.processPayment(
+                        for: doctor,
+                        scheduledStartTime: startTime,
+                        scheduledEndTime: endTime
+                    )
+                    await MainActor.run {
+                        if success {
+                            showAwaitingConfirmation = true
+                        } else {
+                            errorMessage = PaymentManager.shared.paymentError ?? "Falha no pagamento. Tente novamente."
+                        }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showingCalendarSelection) {
+            CalendarSelectionView(doctor: doctor) { startTime, endTime in
+                Task {
+                    let success = await PaymentManager.shared.processPayment(
+                        for: doctor,
+                        scheduledStartTime: startTime,
+                        scheduledEndTime: endTime
+                    )
+                    await MainActor.run {
+                        if success {
+                            showAwaitingConfirmation = true
+                        } else {
+                            errorMessage = PaymentManager.shared.paymentError ?? "Falha no pagamento. Tente novamente."
+                        }
+                    }
+                }
             }
         }
         .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
@@ -599,7 +643,7 @@ struct DoctorCard: View {
         .alert("Solicitação enviada", isPresented: $showAwaitingConfirmation) {
             Button("OK", role: .cancel) { }
         } message: {
-            Text("Pagamento confirmado. Aguarde a confirmação do doutor.")
+            Text("Agendamento realizado. Aguarde a confirmação do doutor.")
         }
         .alert("Erro", isPresented: .constant(errorMessage != nil)) {
             Button("OK") {
@@ -1166,6 +1210,8 @@ struct AllDoctorsCard: View {
     let doctor: Doctor
     @State private var profileImage: UIImage?
     @State private var showingConnectionAlert = false
+    @State private var showingCalendarSelection = false
+    @State private var showAwaitingConfirmation = false
     @State private var errorMessage: String?
     @EnvironmentObject private var patientService: PatientService
     
@@ -1224,7 +1270,7 @@ struct AllDoctorsCard: View {
             
             // Connect Button
             Button(action: {
-                showingConnectionAlert = true
+                showingCalendarSelection = true
             }) {
                 HStack(spacing: 4) {
                     Image(systemName: "person.badge.plus")
@@ -1258,15 +1304,28 @@ struct AllDoctorsCard: View {
                     .padding(8)
             }
         }
-        .alert("Conectar com \(doctor.name)", isPresented: $showingConnectionAlert) {
-            Button("Cancelar", role: .cancel) { }
-            Button("Conectar") {
+        .sheet(isPresented: $showingCalendarSelection) {
+            CalendarSelectionView(doctor: doctor) { startTime, endTime in
                 Task {
-                    await sendConnectionRequest()
+                    let success = await PaymentManager.shared.processPayment(
+                        for: doctor,
+                        scheduledStartTime: startTime,
+                        scheduledEndTime: endTime
+                    )
+                    await MainActor.run {
+                        if success {
+                            showAwaitingConfirmation = true
+                        } else {
+                            errorMessage = PaymentManager.shared.paymentError ?? "Falha no pagamento. Tente novamente."
+                        }
+                    }
                 }
             }
+        }
+        .alert("Solicitação enviada", isPresented: $showAwaitingConfirmation) {
+            Button("OK", role: .cancel) { }
         } message: {
-            Text("Deseja enviar uma solicitação de consulta para \(doctor.name)?")
+            Text("Agendamento realizado. Aguarde a confirmação do doutor.")
         }
         .alert("Erro", isPresented: .constant(errorMessage != nil)) {
             Button("OK") {

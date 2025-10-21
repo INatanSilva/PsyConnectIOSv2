@@ -5,7 +5,7 @@ enum UserType: String, Codable {
     case patient = "patient"
 }
 
-struct UserModel: Codable {
+struct UserModel: Codable, Equatable {
     let id: String
     let email: String
     let userType: UserType
@@ -23,4 +23,4 @@ struct UserModel: Codable {
             "profileImageURL": profileImageURL as Any
         ]
     }
-} 
+}

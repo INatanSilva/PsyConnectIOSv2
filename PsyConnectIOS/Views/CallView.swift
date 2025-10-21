@@ -27,183 +27,311 @@ struct CallView: View {
     
     var body: some View {
         ZStack {
-            // Background
-            Color.black.ignoresSafeArea()
+            // Modern gradient background
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    Color.black,
+                    Color.black.opacity(0.9),
+                    Color.black.opacity(0.8)
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
             
-            VStack {
-                // Top bar with call info
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(patientName)
-                            .font(.title2)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.white)
-                        
-                        Text("Chamada de vídeo")
-                            .font(.subheadline)
-                            .foregroundColor(.gray)
-                        
-                        Text(formatDuration(callDuration))
-                            .font(.caption)
-                            .foregroundColor(.gray)
-                        
-                        // ID da Sala para cópia
-                        HStack {
-                            Text("ID: \(callId)")
-                                .font(.caption2)
-                                .foregroundColor(.yellow)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.black.opacity(0.6))
-                                .cornerRadius(8)
+            VStack(spacing: 0) {
+                // Modern top bar with call info
+                VStack(spacing: 16) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(patientName)
+                                .font(.title)
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
                             
-                            Button(action: {
-                                UIPasteboard.general.string = callId
-                            }) {
-                                Image(systemName: "doc.on.clipboard")
-                                    .font(.caption)
-                                    .foregroundColor(.yellow)
-                                    .padding(4)
-                                    .background(Color.black.opacity(0.6))
-                                    .cornerRadius(4)
+                            HStack(spacing: 8) {
+                                Circle()
+                                    .fill(isConnected ? Color.green : Color.orange)
+                                    .frame(width: 8, height: 8)
+                                    .animation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true), value: isConnected)
+                                
+                                Text(isConnected ? "Conectado" : "Conectando...")
+                                    .font(.subheadline)
+                                    .foregroundColor(.white.opacity(0.8))
+                            }
+                            
+                            Text(formatDuration(callDuration))
+                                .font(.headline)
+                                .fontWeight(.semibold)
+                                .foregroundColor(ColorTheme.accent)
+                        }
+                        
+                        Spacer()
+                        
+                        Button(action: {
+                            endCall()
+                        }) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.red)
+                                    .frame(width: 50, height: 50)
+                                    .shadow(color: Color.red.opacity(0.4), radius: 8, x: 0, y: 4)
+                                
+                                Image(systemName: "xmark")
+                                    .font(.title2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.white)
                             }
                         }
                     }
                     
-                    Spacer()
-                    
-                    Button(action: {
-                        endCall()
-                    }) {
-                        Image(systemName: "xmark")
-                            .font(.title2)
-                            .foregroundColor(.white)
-                            .frame(width: 44, height: 44)
-                            .background(Color.red)
-                            .clipShape(Circle())
-                    }
-                }
-                .padding()
-                
-                Spacer()
-                
-                // Video views
-                VStack {
-                    // Remote video view
-                    ZStack {
-                        if remoteUid != 0 && isConnected {
-                            AgoraVideoView(uid: remoteUid, isLocal: false, agoraService: agoraService)
-                                .frame(height: 300)
-                                .clipShape(RoundedRectangle(cornerRadius: 12))
-                        } else {
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.gray.opacity(0.3))
-                                .frame(height: 300)
-                                .overlay(
-                                    VStack {
-                                        Image(systemName: "person.circle.fill")
-                                            .font(.system(size: 60))
-                                            .foregroundColor(.white)
-                                        Text(isConnected ? "Aguardando participante..." : "Conectando...")
-                                            .foregroundColor(.white)
-                                    }
-                                )
+                    // Modern ID display
+                    HStack {
+                        HStack(spacing: 8) {
+                            Image(systemName: "number")
+                                .font(.caption)
+                                .foregroundColor(ColorTheme.accent)
+                            
+                            Text("ID: \(callId)")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                                .foregroundColor(.white)
                         }
-                    }
-                    
-                    // Local video view (picture-in-picture)
-                    ZStack {
-                        if !isVideoMuted {
-                            AgoraVideoView(uid: 0, isLocal: true, agoraService: agoraService)
-                                .frame(width: 120, height: 160)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                        } else {
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color.gray.opacity(0.3))
-                                .frame(width: 120, height: 160)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule()
+                                .fill(Color.white.opacity(0.1))
                                 .overlay(
-                                    VStack {
-                                        Image(systemName: "video.slash.fill")
-                                            .font(.system(size: 30))
-                                            .foregroundColor(.white)
-                                        Text("Vídeo off")
-                                            .font(.caption)
-                                            .foregroundColor(.white)
-                                    }
+                                    Capsule()
+                                        .stroke(ColorTheme.accent.opacity(0.3), lineWidth: 1)
+                                )
+                        )
+                        
+                        Button(action: {
+                            UIPasteboard.general.string = callId
+                        }) {
+                            Image(systemName: "doc.on.clipboard")
+                                .font(.caption)
+                                .foregroundColor(ColorTheme.accent)
+                                .padding(8)
+                                .background(
+                                    Circle()
+                                        .fill(Color.white.opacity(0.1))
                                 )
                         }
                         
-                        // Video muted indicator
-                        if isVideoMuted {
-                            VStack {
-                                Spacer()
-                                HStack {
-                                    Spacer()
-                                    Image(systemName: "video.slash.fill")
-                                        .font(.caption)
-                                        .foregroundColor(.white)
-                                        .padding(4)
-                                        .background(Color.black.opacity(0.6))
-                                        .clipShape(Circle())
+                        Spacer()
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                
+                Spacer()
+                
+                // Modern Video views
+                ZStack {
+                    // Remote video view (main)
+                    if remoteUid != 0 && isConnected {
+                        AgoraVideoView(uid: remoteUid, isLocal: false, agoraService: agoraService)
+                            .clipShape(RoundedRectangle(cornerRadius: 20))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .stroke(ColorTheme.accent.opacity(0.3), lineWidth: 2)
+                            )
+                            .shadow(color: .black.opacity(0.3), radius: 15, x: 0, y: 8)
+                    } else {
+                        RoundedRectangle(cornerRadius: 20)
+                            .fill(
+                                LinearGradient(
+                                    gradient: Gradient(colors: [
+                                        Color.gray.opacity(0.2),
+                                        Color.gray.opacity(0.1)
+                                    ]),
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                            .overlay(
+                                VStack(spacing: 16) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(ColorTheme.primary.opacity(0.2))
+                                            .frame(width: 100, height: 100)
+                                        
+                                        Image(systemName: "person.circle.fill")
+                                            .font(.system(size: 60))
+                                            .foregroundColor(ColorTheme.primary)
+                                    }
+                                    
+                                    VStack(spacing: 8) {
+                                        Text(isConnected ? "Aguardando participante..." : "Conectando...")
+                                            .font(.headline)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.white)
+                                        
+                                        if !isConnected {
+                                            ProgressView()
+                                                .progressViewStyle(CircularProgressViewStyle(tint: ColorTheme.accent))
+                                                .scaleEffect(1.2)
+                                        }
+                                    }
+                                }
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .stroke(ColorTheme.accent.opacity(0.3), lineWidth: 2)
+                            )
+                    }
+                    
+                    // Local video view (picture-in-picture) - positioned in top right
+                    VStack {
+                        HStack {
+                            Spacer()
+                            
+                            ZStack {
+                                if !isVideoMuted {
+                                    AgoraVideoView(uid: 0, isLocal: true, agoraService: agoraService)
+                                        .frame(width: 120, height: 160)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 16)
+                                                .stroke(Color.white.opacity(0.3), lineWidth: 2)
+                                        )
+                                        .shadow(color: .black.opacity(0.4), radius: 10, x: 0, y: 4)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .fill(Color.black.opacity(0.6))
+                                        .frame(width: 120, height: 160)
+                                        .overlay(
+                                            VStack(spacing: 8) {
+                                                Image(systemName: "video.slash.fill")
+                                                    .font(.system(size: 24))
+                                                    .foregroundColor(.white)
+                                                
+                                                Text("Vídeo off")
+                                                    .font(.caption)
+                                                    .fontWeight(.medium)
+                                                    .foregroundColor(.white)
+                                            }
+                                        )
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 16)
+                                                .stroke(Color.white.opacity(0.3), lineWidth: 2)
+                                        )
+                                        .shadow(color: .black.opacity(0.4), radius: 10, x: 0, y: 4)
+                                }
+                                
+                                // Mute indicator
+                                if isMuted {
+                                    VStack {
+                                        HStack {
+                                            Spacer()
+                                            
+                                            Circle()
+                                                .fill(Color.red)
+                                                .frame(width: 24, height: 24)
+                                                .overlay(
+                                                    Image(systemName: "mic.slash.fill")
+                                                        .font(.caption)
+                                                        .foregroundColor(.white)
+                                                )
+                                                .offset(x: 8, y: -8)
+                                        }
+                                        Spacer()
+                                    }
                                 }
                             }
                         }
+                        Spacer()
                     }
+                    .padding(20)
                 }
-                .padding()
+                .padding(.horizontal, 20)
                 
                 Spacer()
                 
-                // Control buttons
-                HStack(spacing: 40) {
-                    // Mute button
-                    Button(action: {
-                        toggleMute()
-                    }) {
-                        Image(systemName: isMuted ? "mic.slash.fill" : "mic.fill")
-                            .font(.title2)
-                            .foregroundColor(.white)
-                            .frame(width: 60, height: 60)
-                            .background(isMuted ? Color.red : Color.gray.opacity(0.8))
-                            .clipShape(Circle())
+                // Modern Call controls
+                VStack(spacing: 20) {
+                    // Primary controls row
+                    HStack(spacing: 25) {
+                        // Mute button
+                        ModernControlButton(
+                            icon: isMuted ? "mic.slash.fill" : "mic.fill",
+                            isActive: isMuted,
+                            activeColor: .red,
+                            action: {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                    toggleMute()
+                                }
+                            }
+                        )
+                        
+                        // Video toggle button
+                        ModernControlButton(
+                            icon: isVideoMuted ? "video.slash.fill" : "video.fill",
+                            isActive: isVideoMuted,
+                            activeColor: .red,
+                            action: {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                    toggleVideo()
+                                }
+                            }
+                        )
+                        
+                        // Speaker button
+                        ModernControlButton(
+                            icon: isSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill",
+                            isActive: isSpeakerOn,
+                            activeColor: ColorTheme.accent,
+                            action: {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                                    toggleSpeaker()
+                                }
+                            }
+                        )
+                        
+                        // Camera switch button
+                        ModernControlButton(
+                            icon: "camera.rotate.fill",
+                            isActive: false,
+                            activeColor: ColorTheme.primary,
+                            action: {
+                                switchCamera()
+                            }
+                        )
                     }
                     
-                    // Video button
+                    // End call button (prominent)
                     Button(action: {
-                        toggleVideo()
+                        endCall()
                     }) {
-                        Image(systemName: isVideoMuted ? "video.slash.fill" : "video.fill")
-                            .font(.title2)
-                            .foregroundColor(.white)
-                            .frame(width: 60, height: 60)
-                            .background(isVideoMuted ? Color.red : Color.gray.opacity(0.8))
-                            .clipShape(Circle())
+                        HStack(spacing: 12) {
+                            Image(systemName: "phone.down.fill")
+                                .font(.title2)
+                                .fontWeight(.semibold)
+                            
+                            Text("Encerrar Chamada")
+                                .font(.headline)
+                                .fontWeight(.semibold)
+                        }
+                        .foregroundColor(.white)
+                        .frame(height: 56)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            LinearGradient(
+                                gradient: Gradient(colors: [Color.red, Color.red.opacity(0.8)]),
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 28))
+                        .shadow(color: Color.red.opacity(0.4), radius: 15, x: 0, y: 8)
                     }
-                    
-                    // Speaker button
-                    Button(action: {
-                        toggleSpeaker()
-                    }) {
-                        Image(systemName: isSpeakerOn ? "speaker.wave.3.fill" : "speaker.fill")
-                            .font(.title2)
-                            .foregroundColor(.white)
-                            .frame(width: 60, height: 60)
-                            .background(isSpeakerOn ? Color.blue : Color.gray.opacity(0.8))
-                            .clipShape(Circle())
-                    }
-                    
-                    // Switch camera button
-                    Button(action: {
-                        switchCamera()
-                    }) {
-                        Image(systemName: "camera.rotate.fill")
-                            .font(.title2)
-                            .foregroundColor(.white)
-                            .frame(width: 60, height: 60)
-                            .background(Color.gray.opacity(0.8))
-                            .clipShape(Circle())
-                    }
+                    .scaleEffect(1.0)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: true)
                 }
+                .padding(.horizontal, 30)
                 .padding(.bottom, 50)
             }
         }
@@ -262,6 +390,77 @@ struct CallView: View {
         let minutes = seconds / 60
         let seconds = seconds % 60
         return String(format: "%02d:%02d", minutes, seconds)
+    }
+}
+
+// MARK: - Modern Control Button Component
+struct ModernControlButton: View {
+    let icon: String
+    let isActive: Bool
+    let activeColor: Color
+    let action: () -> Void
+    
+    @State private var isPressed = false
+    
+    var body: some View {
+        Button(action: {
+            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+                isPressed = true
+            }
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+                    isPressed = false
+                }
+            }
+            
+            action()
+        }) {
+            ZStack {
+                // Background circle with gradient
+                Circle()
+                    .fill(
+                        isActive ? 
+                        LinearGradient(
+                            gradient: Gradient(colors: [activeColor, activeColor.opacity(0.8)]),
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ) :
+                        LinearGradient(
+                            gradient: Gradient(colors: [
+                                Color.white.opacity(0.15),
+                                Color.white.opacity(0.05)
+                            ]),
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 64, height: 64)
+                    .overlay(
+                        Circle()
+                            .stroke(
+                                isActive ? activeColor.opacity(0.3) : Color.white.opacity(0.2),
+                                lineWidth: 1
+                            )
+                    )
+                    .shadow(
+                        color: isActive ? activeColor.opacity(0.3) : Color.black.opacity(0.2),
+                        radius: isActive ? 12 : 8,
+                        x: 0,
+                        y: isActive ? 6 : 4
+                    )
+                
+                // Icon
+                Image(systemName: icon)
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.white)
+                    .scaleEffect(isPressed ? 0.9 : 1.0)
+            }
+        }
+        .scaleEffect(isPressed ? 0.95 : 1.0)
+        .animation(.spring(response: 0.2, dampingFraction: 0.8), value: isPressed)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isActive)
     }
 }
 

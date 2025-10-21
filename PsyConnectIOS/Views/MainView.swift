@@ -38,17 +38,135 @@ struct MainView: View {
     
     @ViewBuilder
     private var mainContentView: some View {
-        if isLoading {
-            ProgressView("Carregando...")
-        } else if let userData = userData {
-            if userData.userType == .patient {
-                PatientDashboardView()
+        ZStack {
+            // Background gradient
+            LinearGradient(
+                gradient: Gradient(colors: [
+                    ColorTheme.primary.opacity(0.1),
+                    ColorTheme.secondary.opacity(0.05),
+                    Color.white
+                ]),
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+            
+            if isLoading {
+                loadingView
+            } else if let userData = userData {
+                Group {
+                    if userData.userType == .patient {
+                        PatientDashboardView()
+                    } else {
+                        ContentView(user: userData)
+                    }
+                }
+                .transition(.asymmetric(
+                    insertion: .move(edge: .trailing).combined(with: .opacity),
+                    removal: .move(edge: .leading).combined(with: .opacity)
+                ))
+                .animation(.easeInOut(duration: 0.5), value: userData)
             } else {
-                ContentView(user: userData)
+                errorView
             }
-        } else {
-            Text("Erro ao carregar dados do usuário.")
         }
+    }
+    
+    private var loadingView: some View {
+        VStack(spacing: 24) {
+            // Animated logo or loading indicator
+            ZStack {
+                Circle()
+                    .stroke(ColorTheme.primary.opacity(0.2), lineWidth: 4)
+                    .frame(width: 80, height: 80)
+                
+                Circle()
+                    .trim(from: 0, to: 0.7)
+                    .stroke(
+                        LinearGradient(
+                            gradient: Gradient(colors: [ColorTheme.primary, ColorTheme.accent]),
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        style: StrokeStyle(lineWidth: 4, lineCap: .round)
+                    )
+                    .frame(width: 80, height: 80)
+                    .rotationEffect(.degrees(isLoading ? 360 : 0))
+                    .animation(.linear(duration: 1.5).repeatForever(autoreverses: false), value: isLoading)
+                
+                Image(systemName: "brain.head.profile")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundColor(ColorTheme.primary)
+            }
+            
+            VStack(spacing: 8) {
+                Text("PsyConnect")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .foregroundColor(ColorTheme.textPrimary)
+                
+                Text("Carregando sua experiência...")
+                    .font(.subheadline)
+                    .foregroundColor(ColorTheme.textSecondary)
+                    .opacity(isLoading ? 1 : 0.5)
+                    .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: isLoading)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.clear)
+    }
+    
+    private var errorView: some View {
+        VStack(spacing: 24) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 48))
+                .foregroundColor(ColorTheme.accent)
+                .scaleEffect(1.0)
+                .animation(.spring(response: 0.6, dampingFraction: 0.8), value: userData)
+            
+            VStack(spacing: 12) {
+                Text("Ops! Algo deu errado")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .foregroundColor(ColorTheme.textPrimary)
+                
+                Text("Não foi possível carregar seus dados.\nTente novamente em alguns instantes.")
+                    .font(.body)
+                    .foregroundColor(ColorTheme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(nil)
+            }
+            
+            Button(action: {
+                Task {
+                    await loadUserData()
+                }
+            }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 16, weight: .medium))
+                    Text("Tentar Novamente")
+                        .font(.system(size: 16, weight: .medium))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(
+                    LinearGradient(
+                        gradient: Gradient(colors: [ColorTheme.primary, ColorTheme.primary.opacity(0.8)]),
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .cornerRadius(25)
+                .shadow(color: ColorTheme.primary.opacity(0.3), radius: 8, x: 0, y: 4)
+            }
+            .scaleEffect(1.0)
+            .animation(.spring(response: 0.4, dampingFraction: 0.6), value: userData)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.clear)
     }
     
     @ViewBuilder
@@ -118,4 +236,4 @@ struct MainView: View {
             print("Error rejecting call: \(error)")
         }
     }
-} 
+}

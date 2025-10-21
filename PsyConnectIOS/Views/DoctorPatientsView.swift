@@ -20,21 +20,25 @@ struct DoctorPatientsView: View {
     var body: some View {
         NavigationView {
             List {
-                if doctorService.isLoading {
-                    Section {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                                .padding()
-                            Spacer()
-                        }
-                    }
-                }
-                
                 Section(header: Text("Solicitações Pendentes")) {
-                    if doctorService.pendingRequests.isEmpty {
-                        Text("Nenhuma solicitação pendente")
-                            .foregroundColor(.gray)
+                    if doctorService.isLoading {
+                        ForEach(0..<3, id: \.self) { _ in
+                            LoadingCard()
+                                .frame(height: 120)
+                                .listRowInsets(EdgeInsets())
+                        }
+                    } else if doctorService.pendingRequests.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: "person.badge.clock")
+                                .font(.system(size: 40))
+                                .foregroundColor(.gray.opacity(0.5))
+                            Text("Nenhuma solicitação pendente")
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
                     } else {
                         ForEach(doctorService.pendingRequests) { request in
                             RequestCard(request: request) { accepted in
@@ -47,9 +51,24 @@ struct DoctorPatientsView: View {
                 }
                 
                 Section(header: Text("Pacientes Aceitos")) {
-                    if doctorService.acceptedPatients.isEmpty {
-                        Text("Nenhum paciente aceito")
-                            .foregroundColor(.gray)
+                    if doctorService.isLoading {
+                        ForEach(0..<2, id: \.self) { _ in
+                            LoadingCard()
+                                .frame(height: 100)
+                                .listRowInsets(EdgeInsets())
+                        }
+                    } else if doctorService.acceptedPatients.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 40))
+                                .foregroundColor(.gray.opacity(0.5))
+                            Text("Nenhum paciente aceito")
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 20)
                     } else {
                         ForEach(doctorService.acceptedPatients) { patient in
                             AcceptedPatientCard(patient: patient)
@@ -126,49 +145,34 @@ struct RequestCard: View {
                 
                 if isProcessing {
                     ProgressView()
-                        .scaleEffect(0.8)
+                        .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                        .frame(width: 20, height: 20)
                 }
             }
             .onAppear { Task { await loadPatientImage() } }
             
             HStack(spacing: 12) {
-                Button(action: { 
-                    guard !isProcessing else { return }
-                    isProcessing = true
-                    print("🟢 Botão ACEITAR pressionado - passando true")
-                    onAction(true) 
-                }) {
-                    HStack {
-                        Spacer()
-                        Text("Aceitar")
-                            .fontWeight(.medium)
-                        Spacer()
+                LoadingButton(
+                    title: "Aceitar",
+                    isLoading: isProcessing,
+                    action: {
+                        guard !isProcessing else { return }
+                        isProcessing = true
+                        print("🟢 Botão ACEITAR pressionado - passando true")
+                        onAction(true)
                     }
-                    .padding(.vertical, 12)
-                    .background(isProcessing ? Color.gray : Color.green)
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-                }
-                .disabled(isProcessing)
+                )
                 
-                Button(action: { 
-                    guard !isProcessing else { return }
-                    isProcessing = true
-                    print("🔴 Botão RECUSAR pressionado - passando false")
-                    onAction(false) 
-                }) {
-                    HStack {
-                        Spacer()
-                        Text("Recusar")
-                            .fontWeight(.medium)
-                        Spacer()
+                LoadingButton(
+                    title: "Recusar",
+                    isLoading: isProcessing,
+                    action: {
+                        guard !isProcessing else { return }
+                        isProcessing = true
+                        print("🔴 Botão RECUSAR pressionado - passando false")
+                        onAction(false)
                     }
-                    .padding(.vertical, 12)
-                    .background(isProcessing ? Color.gray : Color.red)
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-                }
-                .disabled(isProcessing)
+                )
             }
         }
         .padding(.vertical, 8)
@@ -270,15 +274,15 @@ struct AcceptedPatientCard: View {
                 
                 Spacer()
                 
-                // Call button
+                // Call Button
                 Button(action: {
                     initiateCall()
                 }) {
                     HStack(spacing: 4) {
                         if isInitiatingCall {
                             ProgressView()
-                                .scaleEffect(0.8)
-                                .foregroundColor(.white)
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .frame(width: 16, height: 16)
                         } else {
                             Image(systemName: "video.fill")
                                 .font(.system(size: 16))
@@ -289,7 +293,7 @@ struct AcceptedPatientCard: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Color.blue)
+                    .background(isInitiatingCall ? Color.gray : Color.blue)
                     .foregroundColor(.white)
                     .cornerRadius(8)
                 }

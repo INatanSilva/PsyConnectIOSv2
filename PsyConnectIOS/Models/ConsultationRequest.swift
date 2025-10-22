@@ -13,8 +13,8 @@ struct ConsultationRequest: Identifiable {
     let time: String?
     
     // Convert to new Appointment model
-    func toAppointment(doctorId: String, doctorName: String) -> Appointment {
-        let appointmentStatus: AppointmentStatus
+    func toAppointment(doctorId: String, doctorName: String) -> PsyConnectIOS.Appointment {
+        let appointmentStatus: PsyConnectIOS.AppointmentStatus
         switch status {
         case "Aguardando Confirmação":
             appointmentStatus = .pending
@@ -30,7 +30,7 @@ struct ConsultationRequest: Identifiable {
             appointmentStatus = .pending
         }
         
-        return Appointment(
+        return PsyConnectIOS.Appointment(
             id: id,
             doctorId: doctorId,
             doctorName: doctorName,
@@ -45,7 +45,7 @@ struct ConsultationRequest: Identifiable {
 }
 
 // Extension to convert from Appointment to ConsultationRequest for legacy support
-extension Appointment {
+extension PsyConnectIOS.Appointment {
     func toConsultationRequest() -> ConsultationRequest {
         return ConsultationRequest(
             id: id,

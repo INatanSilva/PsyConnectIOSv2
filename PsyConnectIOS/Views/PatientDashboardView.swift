@@ -35,17 +35,17 @@ struct Doctor: Identifiable {
     let promotionExpiresAt: Date?
 }
 
-struct Appointment: Identifiable {
+struct PatientAppointment: Identifiable {
     let id: String
     let doctorId: String
     let doctorName: String
     let doctorImageURL: String?
     let date: Date
     let time: String
-    let status: AppointmentStatus
+    let status: PatientAppointmentStatus
 }
 
-enum AppointmentStatus: String {
+enum PatientAppointmentStatus: String {
     case pending = "Aguardando Confirmação"
     case paid = "Pago"
     case scheduled = "Agendada"
@@ -427,7 +427,7 @@ struct PatientDashboardView: View {
         isLoading = false
     }
     
-    private func joinAppointment(_ appointment: Appointment) async {
+    private func joinAppointment(_ appointment: PatientAppointment) async {
         do {
             try await patientService.joinAppointment(appointmentId: appointment.id)
         } catch {
@@ -674,7 +674,7 @@ struct DoctorCard: View {
 }
 
 struct AppointmentCard: View {
-    let appointment: Appointment
+    let appointment: PatientAppointment
     var showActions: Bool = true
     let onJoin: () -> Void
     @State private var doctorImage: UIImage?
@@ -861,7 +861,7 @@ struct AppointmentCard: View {
         }
     }
 
-    private func statusColor(for status: AppointmentStatus) -> Color {
+    private func statusColor(for status: PatientAppointmentStatus) -> Color {
         switch status {
         case .pending: return .orange
         case .scheduled: return .blue

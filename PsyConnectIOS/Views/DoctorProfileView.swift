@@ -25,6 +25,7 @@ struct DoctorProfileView: View {
     @State private var isLoadingBalance = false
     @State private var showStripeOnboarding = false
     @State private var hasShownOnboardingThisSession = false
+    @State private var showAvailabilityManagement = false
     
     private let storageService = StorageService()
     private let db = Firestore.firestore()
@@ -106,7 +107,7 @@ struct DoctorProfileView: View {
                 }
                 
                 Button(action: {
-                    // Action for availability
+                    showAvailabilityManagement = true
                 }) {
                     Label("Horários de Atendimento", systemImage: "clock")
                 }
@@ -293,6 +294,9 @@ struct DoctorProfileView: View {
                     }
                 }
             )
+        }
+        .sheet(isPresented: $showAvailabilityManagement) {
+            DoctorAvailabilityManagementView(doctorId: currentUser.id)
         }
         .onChange(of: selectedItem) { _, newItem in
             Task {

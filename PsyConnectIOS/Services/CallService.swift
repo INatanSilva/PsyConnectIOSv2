@@ -94,7 +94,6 @@ class CallService: ObservableObject {
         // Listen for active calls where user is caller or callee
         callsListener = db.collection("calls")
             .whereField("status", in: [CallStatus.initiated.rawValue, CallStatus.answered.rawValue])
-            .whereField("participants", arrayContains: currentUserId)
             .addSnapshotListener { [weak self] snapshot, error in
                 guard let self = self else { return }
                 
@@ -107,8 +106,13 @@ class CallService: ObservableObject {
                     try? Call(from: document.data(), id: document.documentID)
                 } ?? []
                 
+                // Filter calls where current user is participant
+                let userCalls = calls.filter { call in
+                    call.callerId == currentUserId || call.calleeId == currentUserId
+                }
+                
                 Task { @MainActor in
-                    self.activeCalls = calls.filter { $0.status == .answered }
+                    self.activeCalls = userCalls.filter { $0.status == .answered }
                 }
             }
         

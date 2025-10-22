@@ -3,7 +3,10 @@ import FirebaseAuth
 
 struct ChatView: View {
 	@StateObject private var viewModel: ChatViewModel
+	@StateObject private var callService = CallService()
 	let otherDisplayName: String
+	@State private var showCallView = false
+	@State private var currentCallId: String?
 
 	init(doctorId: String, patientId: String, appointmentId: String? = nil, doctorName: String? = nil, patientName: String? = nil, otherDisplayName: String) {
 		_viewModel = StateObject(wrappedValue: ChatViewModel(doctorId: doctorId, patientId: patientId, appointmentId: appointmentId, doctorName: doctorName, patientName: patientName))
@@ -114,14 +117,43 @@ struct ChatView: View {
 		}
 		.navigationTitle(otherDisplayName)
 		.navigationBarTitleDisplayMode(.inline)
+		.fullScreenCover(isPresented: $showCallView) {
+			if let callId = currentCallId {
+				CallView(
+					callId: callId,
+					isInitiator: true,
+					patientName: otherDisplayName
+				)
+			}
+		}
 		.toolbar {
 			ToolbarItem(placement: .navigationBarTrailing) {
 				Button(action: {
-					// Add video call action here
+					initiateVideoCall()
 				}) {
 					Image(systemName: "video.fill")
 						.foregroundColor(ColorTheme.primary)
 				}
+			}
+		}
+	}
+	
+	private func initiateVideoCall() {
+		Task {
+			do {
+				// Determinar o ID do paciente baseado no contexto
+				let patientId = viewModel.patientId
+				let callId = try await callService.initiateCall(
+					to: patientId,
+					patientName: otherDisplayName
+				)
+				
+				await MainActor.run {
+					currentCallId = callId
+					showCallView = true
+				}
+			} catch {
+				print("Error initiating call: \(error)")
 			}
 		}
 	}

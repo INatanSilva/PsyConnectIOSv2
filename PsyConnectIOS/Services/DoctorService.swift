@@ -102,9 +102,14 @@ class DoctorService: ObservableObject {
                 // Filtra apenas consultas relevantes (não mostra canceladas na UI)
                 let activeRequests = requests.filter { $0.status != "Cancelada" }
                 
-                // Agora pendências visíveis ao doutor incluem consultas com status "Pago"
-                self.pendingRequests = activeRequests.filter { $0.status == "Pago" || $0.status == "Aguardando Confirmação" }
-                self.acceptedPatients = activeRequests.filter { $0.status == "Agendada" }
+                // Consultas pendentes incluem: "Pago", "Aguardando Confirmação" e "Pendente"
+                self.pendingRequests = activeRequests.filter { 
+                    $0.status == "Pago" || 
+                    $0.status == "Aguardando Confirmação" || 
+                    $0.status == "Pendente" ||
+                    $0.status == "Solicitada"
+                }
+                self.acceptedPatients = activeRequests.filter { $0.status == "Agendada" || $0.status == "Confirmada" }
                 self.isLoading = false
                 
                 print("🔥 Todos os status encontrados: \(requests.map { $0.status })")
@@ -114,6 +119,11 @@ class DoctorService: ObservableObject {
                 // Log detalhado das consultas pendentes
                 for request in self.pendingRequests {
                     print("🔥 Consulta pendente: \(request.patientName) - Status: \(request.status)")
+                }
+                
+                // Log detalhado das consultas aceitas
+                for request in self.acceptedPatients {
+                    print("🔥 Consulta aceita: \(request.patientName) - Status: \(request.status)")
                 }
             }
         } catch {
@@ -173,9 +183,21 @@ class DoctorService: ObservableObject {
                 }
                 
                 DispatchQueue.main.async {
-                    self.pendingRequests = requests.filter { $0.status == "Aguardando Confirmação" }
-                    self.acceptedPatients = requests.filter { $0.status == "Agendada" }
+                    // Filtra apenas consultas relevantes (não mostra canceladas na UI)
+                    let activeRequests = requests.filter { $0.status != "Cancelada" }
+                    
+                    // Consultas pendentes incluem: "Pago", "Aguardando Confirmação", "Pendente" e "Solicitada"
+                    self.pendingRequests = activeRequests.filter { 
+                        $0.status == "Pago" || 
+                        $0.status == "Aguardando Confirmação" || 
+                        $0.status == "Pendente" ||
+                        $0.status == "Solicitada"
+                    }
+                    self.acceptedPatients = activeRequests.filter { $0.status == "Agendada" || $0.status == "Confirmada" }
+                    
                     print("Listener atualizou - Pendentes: \(self.pendingRequests.count), Aceitas: \(self.acceptedPatients.count)")
+                    print("Status pendentes: \(self.pendingRequests.map { $0.status })")
+                    print("Status aceitas: \(self.acceptedPatients.map { $0.status })")
                 }
             }
     }

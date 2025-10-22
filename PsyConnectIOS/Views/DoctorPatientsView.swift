@@ -16,6 +16,7 @@ struct ConsultationRequest: Identifiable {
 
 struct DoctorPatientsView: View {
     @EnvironmentObject private var doctorService: DoctorService
+    @EnvironmentObject private var callService: CallService
     
     var body: some View {
         NavigationView {
@@ -160,6 +161,10 @@ struct RequestCard: View {
                         isProcessing = true
                         print("🟢 Botão ACEITAR pressionado - passando true")
                         onAction(true)
+                        // Reset processing state after a delay
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            isProcessing = false
+                        }
                     }
                 )
                 
@@ -171,6 +176,10 @@ struct RequestCard: View {
                         isProcessing = true
                         print("🔴 Botão RECUSAR pressionado - passando false")
                         onAction(false)
+                        // Reset processing state after a delay
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            isProcessing = false
+                        }
                     }
                 )
             }
@@ -347,7 +356,8 @@ struct AcceptedPatientCard: View {
                             doctorName: nil,
                             patientName: patient.patientName,
                             otherDisplayName: patient.patientName
-                        ),
+                        )
+                        .environmentObject(callService),
                         isActive: $navigateToChat
                     ) { EmptyView() }
                     NavigationLink(
@@ -439,7 +449,44 @@ extension AcceptedPatientCard {
     }
 }
 
+struct LoadingButton: View {
+    let title: String
+    let isLoading: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                if isLoading {
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .scaleEffect(0.8)
+                } else {
+                    Text(title)
+                        .fontWeight(.medium)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(
+                LinearGradient(
+                    gradient: Gradient(colors: [
+                        title == "Aceitar" ? Color.green : Color.red,
+                        (title == "Aceitar" ? Color.green : Color.red).opacity(0.8)
+                    ]),
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .foregroundColor(.white)
+            .cornerRadius(8)
+        }
+        .disabled(isLoading)
+    }
+}
+
 #Preview {
     DoctorPatientsView()
         .environmentObject(DoctorService())
+        .environmentObject(CallService())
 }

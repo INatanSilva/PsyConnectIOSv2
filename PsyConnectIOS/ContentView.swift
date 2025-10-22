@@ -20,6 +20,7 @@ struct ContentView: View {
     @State private var currentUser: UserModel
     @State private var showAvailabilityManagement = false
     @StateObject private var doctorService = DoctorService()
+    @StateObject private var callService = CallService()
     
     private let imageCache = NSCache<NSString, UIImage>()
     
@@ -143,9 +144,9 @@ struct ContentView: View {
                                     .padding(.horizontal, 20)
                                 } else {
                                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 16) {
-                                        ModernStatCard(title: "Pacientes Hoje", value: "\(doctorService.acceptedPatients.count)", icon: "person.2.fill", color: ColorTheme.primary)
-                                        ModernStatCard(title: "Total Pacientes", value: "\(doctorService.pendingRequests.count)", icon: "person.3.fill", color: ColorTheme.accent)
-                                        ModernStatCard(title: "Consultas Mês", value: "\(doctorService.acceptedPatients.count)", icon: "calendar.badge.clock", color: ColorTheme.secondary)
+                                        ModernStatCard(title: "Consultas Agendadas", value: "\(doctorService.acceptedPatients.count)", icon: "calendar.badge.checkmark", color: ColorTheme.primary)
+                                        ModernStatCard(title: "Solicitações Pendentes", value: "\(doctorService.pendingRequests.count)", icon: "clock.badge.exclamationmark", color: ColorTheme.accent)
+                                        ModernStatCard(title: "Total Pacientes", value: "\(doctorService.acceptedPatients.count + doctorService.pendingRequests.count)", icon: "person.3.fill", color: ColorTheme.secondary)
                                         ModernStatCard(title: "Avaliação", value: "4.8", icon: "star.fill", color: .orange)
                                     }
                                     .padding(.horizontal, 20)
@@ -340,6 +341,7 @@ struct ContentView: View {
                 // Patients View
                 DoctorPatientsView()
                     .environmentObject(doctorService)
+                    .environmentObject(callService)
                     .tabItem {
                         Image(systemName: "person.2.fill")
                         Text("Pacientes")

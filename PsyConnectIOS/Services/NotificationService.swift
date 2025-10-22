@@ -95,6 +95,67 @@ class NotificationService {
         }
     }
     
+    // Enviar notificação de cancelamento de consulta
+    func sendAppointmentCancellationNotification(patientId: String, doctorName: String, appointmentId: String) {
+        getDeviceTokens(userId: patientId) { tokens in
+            let notificationData: [String: Any] = [
+                "tokens": tokens,
+                "notification": [
+                    "title": "Consulta Cancelada",
+                    "body": "Sua consulta com Dr(a). \(doctorName) foi cancelada. Entre em contato para reagendar."
+                ],
+                "data": [
+                    "type": "appointment_cancelled",
+                    "appointmentId": appointmentId
+                ]
+            ]
+            self.sendNotificationToFunction(data: notificationData)
+        }
+    }
+    
+    // Enviar notificação de lembrete de consulta
+    func sendAppointmentReminderNotification(patientId: String, doctorName: String, appointmentId: String, date: Date) {
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateStyle = .medium
+        dateFormatter.timeStyle = .short
+        dateFormatter.locale = Locale(identifier: "pt_PT")
+        let formattedDate = dateFormatter.string(from: date)
+        
+        getDeviceTokens(userId: patientId) { tokens in
+            let notificationData: [String: Any] = [
+                "tokens": tokens,
+                "notification": [
+                    "title": "Lembrete de Consulta",
+                    "body": "Sua consulta com Dr(a). \(doctorName) está agendada para \(formattedDate)"
+                ],
+                "data": [
+                    "type": "appointment_reminder",
+                    "appointmentId": appointmentId
+                ]
+            ]
+            self.sendNotificationToFunction(data: notificationData)
+        }
+    }
+    
+    // Enviar notificação de chamada de vídeo
+    func sendVideoCallNotification(recipientId: String, callerName: String, callId: String) {
+        getDeviceTokens(userId: recipientId) { tokens in
+            let notificationData: [String: Any] = [
+                "tokens": tokens,
+                "notification": [
+                    "title": "Chamada de Vídeo",
+                    "body": "\(callerName) está te chamando para uma videochamada"
+                ],
+                "data": [
+                    "type": "video_call",
+                    "callId": callId,
+                    "callerName": callerName
+                ]
+            ]
+            self.sendNotificationToFunction(data: notificationData)
+        }
+    }
+    
     // 🚀 Enviar notificação de pagamento
     func sendPaymentNotification(doctorId: String, patientId: String, patientName: String, appointmentId: String, amount: Double) {
         // Formatar o valor do pagamento

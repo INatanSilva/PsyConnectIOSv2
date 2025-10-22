@@ -3,16 +3,7 @@ import FirebaseFirestore
 import FirebaseAuth
 import FirebaseStorage
 
-struct ConsultationRequest: Identifiable {
-    let id: String
-    let patientId: String
-    let patientName: String
-    let createdAt: Date
-    let status: String
-    let type: String
-    let date: Date?
-    let time: String?
-}
+// Using the new Appointment model instead of ConsultationRequest
 
 struct DoctorPatientsView: View {
     @EnvironmentObject private var doctorService: DoctorService
@@ -40,10 +31,10 @@ struct DoctorPatientsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 20)
                     } else {
-                        ForEach(doctorService.pendingRequests) { request in
-                            RequestCard(request: request) { accepted in
+                        ForEach(doctorService.pendingRequests) { appointment in
+                            ModernRequestCard(appointment: appointment) { accepted in
                                 Task {
-                                    await doctorService.handleRequest(requestId: request.id, accept: accepted)
+                                    await doctorService.handleRequest(requestId: appointment.id, accept: accepted)
                                 }
                             }
                         }
@@ -70,8 +61,8 @@ struct DoctorPatientsView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 20)
                     } else {
-                        ForEach(doctorService.acceptedPatients) { patient in
-                            AcceptedPatientCard(patient: patient)
+                        ForEach(doctorService.scheduledAppointments) { appointment in
+                            ModernAcceptedPatientCard(appointment: appointment)
                         }
                     }
                 }
@@ -98,106 +89,203 @@ struct DoctorPatientsView: View {
     }
 }
 
-struct RequestCard: View {
-    let request: ConsultationRequest
+struct ModernRequestCard: View {
+    let appointment: Appointment
     let onAction: (Bool) -> Void
     @State private var isProcessing = false
     @State private var patientImage: UIImage?
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                // Profile Image
-                Group {
+        VStack(spacing: 16) {
+            HStack(spacing: 16) {
+                // Modern Profile Avatar
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [ColorTheme.primary.opacity(0.1), ColorTheme.accent.opacity(0.1)]),
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 60, height: 60)
+                    
                     if let patientImage = patientImage {
                         Image(uiImage: patientImage)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
+                            .frame(width: 54, height: 54)
+                            .clipShape(Circle())
                     } else {
                         Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .foregroundColor(.blue)
+                            .font(.system(size: 30))
+                            .foregroundColor(ColorTheme.primary)
                     }
                 }
-                .frame(width: 40, height: 40)
-                .clipShape(Circle())
                 .overlay(
                     Circle()
-                        .stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                        .stroke(ColorTheme.primary.opacity(0.2), lineWidth: 2)
                 )
-
-                VStack(alignment: .leading) {
-                    Text(request.patientName)
+                .shadow(color: ColorTheme.primary.opacity(0.2), radius: 8, x: 0, y: 4)
+                
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(appointment.patientName)
                         .font(.headline)
-                    if let date = request.date {
-                        Text("Data: \(date.formatted(date: .long, time: .omitted))")
+                        .fontWeight(.semibold)
+                        .foregroundColor(ColorTheme.textPrimary)
+                    
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar")
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.primary)
+                        Text(appointment.formattedDate)
                             .font(.subheadline)
+                            .foregroundColor(ColorTheme.textSecondary)
                     }
-                    if let time = request.time {
-                        Text("Horário: \(time)")
+                    
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.primary)
+                        Text(appointment.scheduledTime)
                             .font(.subheadline)
+                            .foregroundColor(ColorTheme.textSecondary)
                     }
-                    Text("Solicitado em: \(request.createdAt.formatted())")
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                    
+                    HStack(spacing: 4) {
+                        Image(systemName: appointment.status.systemImageName)
+                            .font(.caption)
+                            .foregroundColor(.orange)
+                        Text(appointment.status.displayName)
+                            .font(.caption)
+                            .fontWeight(.medium)
+                            .foregroundColor(.orange)
+                    }
                 }
+                
                 Spacer()
                 
-                if isProcessing {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .blue))
-                        .frame(width: 20, height: 20)
+                if let amount = appointment.amountPaid {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("Valor")
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.textSecondary)
+                        Text(appointment.formattedAmount)
+                            .font(.headline)
+                            .fontWeight(.bold)
+                            .foregroundColor(ColorTheme.primary)
+                    }
                 }
             }
-            .onAppear { Task { await loadPatientImage() } }
             
+            // Action buttons
             HStack(spacing: 12) {
-                LoadingButton(
-                    title: "Aceitar",
-                    isLoading: isProcessing,
-                    action: {
-                        guard !isProcessing else { return }
-                        isProcessing = true
-                        print("🟢 Botão ACEITAR pressionado - passando true")
-                        onAction(true)
+                Button(action: {
+                    guard !isProcessing else { return }
+                    isProcessing = true
+                    onAction(false)
+                }) {
+                    HStack(spacing: 8) {
+                        if isProcessing {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        Text("Recusar")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
                     }
-                )
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        LinearGradient(
+                            gradient: Gradient(colors: [Color.red, Color.red.opacity(0.8)]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: Color.red.opacity(0.3), radius: 8, x: 0, y: 4)
+                }
+                .disabled(isProcessing)
                 
-                LoadingButton(
-                    title: "Recusar",
-                    isLoading: isProcessing,
-                    action: {
-                        guard !isProcessing else { return }
-                        isProcessing = true
-                        print("🔴 Botão RECUSAR pressionado - passando false")
-                        onAction(false)
+                Button(action: {
+                    guard !isProcessing else { return }
+                    isProcessing = true
+                    onAction(true)
+                }) {
+                    HStack(spacing: 8) {
+                        if isProcessing {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                .scaleEffect(0.8)
+                        } else {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+                        Text("Aceitar")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
                     }
-                )
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        LinearGradient(
+                            gradient: Gradient(colors: [ColorTheme.primary, ColorTheme.accent]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: ColorTheme.primary.opacity(0.3), radius: 8, x: 0, y: 4)
+                }
+                .disabled(isProcessing)
             }
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 4)
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(ColorTheme.cardBackground)
+                .shadow(color: .gray.opacity(0.1), radius: 15, x: 0, y: 8)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(ColorTheme.primary.opacity(0.1), lineWidth: 1)
+        )
+        .onAppear { 
+            Task { 
+                await loadPatientImage() 
+            } 
+        }
     }
 }
 
-extension RequestCard {
+extension ModernRequestCard {
     private func loadPatientImage() async {
         let db = Firestore.firestore()
         do {
             var profileUrl: String?
-            let doc = try await db.collection("pacientes").document(request.patientId).getDocument()
+            let doc = try await db.collection("pacientes").document(appointment.patientId).getDocument()
             if let data = doc.data() {
                 profileUrl = data["profileImageURL"] as? String
             }
             if profileUrl == nil {
-                let doc2 = try await db.collection("patients").document(request.patientId).getDocument()
+                let doc2 = try await db.collection("patients").document(appointment.patientId).getDocument()
                 if let data2 = doc2.data() {
                     profileUrl = data2["profileImageURL"] as? String
                 }
             }
-            guard let urlString = profileUrl else { return }
+            guard let urlString = profileUrl else { 
+                await generateDefaultAvatar()
+                return 
+            }
             let storage = Storage.storage()
-            let imageRef = storage.reference().child("profile_images/\(request.patientId).jpg")
+            let imageRef = storage.reference().child("profile_images/\(appointment.patientId).jpg")
             do {
                 let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
                 if let image = UIImage(data: data) {
@@ -208,168 +296,269 @@ extension RequestCard {
                 // Ignora e tenta baixar diretamente
             }
             if let url = URL(string: urlString) {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                if let image = UIImage(data: data) {
-                    await MainActor.run { self.patientImage = image }
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: url)
+                    if let image = UIImage(data: data) {
+                        await MainActor.run { self.patientImage = image }
+                    }
+                } catch {
+                    await generateDefaultAvatar()
+                }
+            } else {
+                await generateDefaultAvatar()
+            }
+        } catch {
+            await generateDefaultAvatar()
+        }
+    }
+    
+    private func generateDefaultAvatar() async {
+        let patientName = appointment.patientName.replacingOccurrences(of: " ", with: "+")
+        guard let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(patientName)&size=200&background=FF6B6B&color=fff&bold=true") else { return }
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+            if let defaultImage = UIImage(data: data) {
+                await MainActor.run {
+                    patientImage = defaultImage
                 }
             }
         } catch {
-            // deixa placeholder
+            print("Erro ao gerar avatar padrão: \(error)")
         }
     }
 }
 
-struct AcceptedPatientCard: View {
-    let patient: ConsultationRequest
+struct ModernAcceptedPatientCard: View {
+    let appointment: Appointment
     @EnvironmentObject private var callService: CallService
+    @EnvironmentObject private var doctorService: DoctorService
     @State private var isInitiatingCall = false
     @State private var showCallView = false
     @State private var currentCallId: String?
     @State private var navigateToChat = false
     @State private var navigateToNotes = false
     @State private var patientImage: UIImage?
+    @State private var showActionSheet = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                // Profile Image
-                Group {
+        VStack(spacing: 16) {
+            // Header with patient info
+            HStack(spacing: 16) {
+                // Modern Profile Avatar
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                gradient: Gradient(colors: [ColorTheme.primary.opacity(0.1), ColorTheme.accent.opacity(0.1)]),
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 60, height: 60)
+                    
                     if let patientImage = patientImage {
                         Image(uiImage: patientImage)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
+                            .frame(width: 54, height: 54)
+                            .clipShape(Circle())
                     } else {
                         Image(systemName: "person.circle.fill")
-                            .resizable()
-                            .foregroundColor(.blue)
+                            .font(.system(size: 30))
+                            .foregroundColor(ColorTheme.primary)
                     }
                 }
-                .frame(width: 44, height: 44)
-                .clipShape(Circle())
                 .overlay(
-                    Circle().stroke(Color.gray.opacity(0.3), lineWidth: 1)
+                    Circle()
+                        .stroke(ColorTheme.primary.opacity(0.2), lineWidth: 2)
                 )
+                .shadow(color: ColorTheme.primary.opacity(0.2), radius: 8, x: 0, y: 4)
                 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(patient.patientName)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(appointment.patientName)
                         .font(.headline)
-                    if let date = patient.date {
-                        Text("Data: \(date.formatted(date: .long, time: .omitted))")
-                            .font(.subheadline)
-                    }
-                    if let time = patient.time {
-                        Text("Horário: \(time)")
-                            .font(.subheadline)
-                    }
-                    Text("Aceito em: \(patient.createdAt.formatted())")
-                        .font(.caption)
-                        .foregroundColor(.gray)
+                        .fontWeight(.semibold)
+                        .foregroundColor(ColorTheme.textPrimary)
                     
-                    HStack {
-                        Label("Status: \(patient.status)", systemImage: "checkmark.circle.fill")
-                            .foregroundColor(.green)
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar")
                             .font(.caption)
+                            .foregroundColor(ColorTheme.primary)
+                        Text(appointment.formattedDate)
+                            .font(.subheadline)
+                            .foregroundColor(ColorTheme.textSecondary)
+                    }
+                    
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.primary)
+                        Text(appointment.scheduledTime)
+                            .font(.subheadline)
+                            .foregroundColor(ColorTheme.textSecondary)
+                    }
+                    
+                    HStack(spacing: 4) {
+                        Image(systemName: appointment.status.systemImageName)
+                            .font(.caption)
+                            .foregroundColor(.green)
+                        Text(appointment.status.displayName)
+                            .font(.caption)
+                            .fontWeight(.medium)
+                            .foregroundColor(.green)
                     }
                 }
                 
                 Spacer()
                 
-                // Call Button
+                // Quick action button
+                Button(action: {
+                    showActionSheet = true
+                }) {
+                    Image(systemName: "ellipsis.circle.fill")
+                        .font(.title2)
+                        .foregroundColor(ColorTheme.primary)
+                }
+            }
+            
+            // Action buttons row
+            HStack(spacing: 12) {
+                // Video call button
                 Button(action: {
                     initiateCall()
                 }) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 8) {
                         if isInitiatingCall {
                             ProgressView()
                                 .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                .frame(width: 16, height: 16)
+                                .scaleEffect(0.8)
                         } else {
                             Image(systemName: "video.fill")
-                                .font(.system(size: 16))
+                                .font(.system(size: 16, weight: .semibold))
                         }
-                        Text("Ligar")
-                            .font(.caption)
-                            .fontWeight(.medium)
+                        Text("Videochamada")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(isInitiatingCall ? Color.gray : Color.blue)
                     .foregroundColor(.white)
-                    .cornerRadius(8)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        LinearGradient(
+                            gradient: Gradient(colors: [ColorTheme.primary, ColorTheme.accent]),
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .shadow(color: ColorTheme.primary.opacity(0.3), radius: 8, x: 0, y: 4)
                 }
                 .disabled(isInitiatingCall)
-            }
-            .onAppear { Task { await loadPatientImage() } }
-            
-            // Actions: Chat and Notes
-            HStack(spacing: 12) {
+                
+                // Chat button
                 Button(action: { navigateToChat = true }) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .font(.system(size: 14))
+                            .font(.system(size: 16, weight: .semibold))
                         Text("Chat")
-                            .font(.caption)
-                            .fontWeight(.medium)
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.blue.opacity(0.1))
-                    .foregroundColor(.blue)
-                    .cornerRadius(8)
+                    .foregroundColor(ColorTheme.primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(ColorTheme.primary.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(BorderlessButtonStyle())
-
+                
+                // Notes button
                 Button(action: { navigateToNotes = true }) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Image(systemName: "note.text")
-                            .font(.system(size: 14))
-                        Text("Anotações")
-                            .font(.caption)
-                            .fontWeight(.medium)
+                            .font(.system(size: 16, weight: .semibold))
+                        Text("Notas")
+                            .font(.subheadline)
+                            .fontWeight(.semibold)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.green.opacity(0.1))
                     .foregroundColor(.green)
-                    .cornerRadius(8)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.green.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(BorderlessButtonStyle())
             }
-            .contentShape(Rectangle())
-            // Hidden navigations controlled by state to avoid row-wide NavigationLink
-            .background(
-                Group {
-                    NavigationLink(
-                        destination: ChatView(
-                            doctorId: Auth.auth().currentUser?.uid ?? "",
-                            patientId: patient.patientId,
-                            appointmentId: patient.id,
-                            doctorName: nil,
-                            patientName: patient.patientName,
-                            otherDisplayName: patient.patientName
-                        ),
-                        isActive: $navigateToChat
-                    ) { EmptyView() }
-                    NavigationLink(
-                        destination: PatientNoteView(
-                            doctorId: Auth.auth().currentUser?.uid ?? "",
-                            patientId: patient.patientId,
-                            patientName: patient.patientName
-                        ),
-                        isActive: $navigateToNotes
-                    ) { EmptyView() }
-                }
-            )
         }
-        .padding(.vertical, 4)
+        .padding(20)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(ColorTheme.cardBackground)
+                .shadow(color: .gray.opacity(0.1), radius: 15, x: 0, y: 8)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(ColorTheme.primary.opacity(0.1), lineWidth: 1)
+        )
+        .onAppear { 
+            Task { 
+                await loadPatientImage() 
+            } 
+        }
+        .background(
+            Group {
+                NavigationLink(
+                    destination: ChatView(
+                        doctorId: Auth.auth().currentUser?.uid ?? "",
+                        patientId: appointment.patientId,
+                        appointmentId: appointment.id,
+                        doctorName: nil,
+                        patientName: appointment.patientName,
+                        otherDisplayName: appointment.patientName
+                    ),
+                    isActive: $navigateToChat
+                ) { EmptyView() }
+                NavigationLink(
+                    destination: PatientNoteView(
+                        doctorId: Auth.auth().currentUser?.uid ?? "",
+                        patientId: appointment.patientId,
+                        patientName: appointment.patientName
+                    ),
+                    isActive: $navigateToNotes
+                ) { EmptyView() }
+            }
+        )
         .fullScreenCover(isPresented: $showCallView) {
             if let callId = currentCallId {
                 CallView(
                     callId: callId,
                     isInitiator: true,
-                    patientName: patient.patientName
+                    patientName: appointment.patientName
                 )
             }
+        }
+        .actionSheet(isPresented: $showActionSheet) {
+            ActionSheet(
+                title: Text("Ações da Consulta"),
+                message: Text("O que você gostaria de fazer?"),
+                buttons: [
+                    .default(Text("Iniciar Consulta")) {
+                        Task {
+                            await doctorService.startAppointment(appointment.id)
+                        }
+                    },
+                    .default(Text("Concluir Consulta")) {
+                        Task {
+                            await doctorService.completeAppointment(appointment.id)
+                        }
+                    },
+                    .destructive(Text("Cancelar Consulta")) {
+                        Task {
+                            await doctorService.cancelAppointment(appointment.id, reason: "Cancelada pelo médico")
+                        }
+                    },
+                    .cancel()
+                ]
+            )
         }
     }
     
@@ -379,8 +568,8 @@ struct AcceptedPatientCard: View {
         Task {
             do {
                 let callId = try await callService.initiateCall(
-                    to: patient.patientId,
-                    patientName: patient.patientName
+                    to: appointment.patientId,
+                    patientName: appointment.patientName
                 )
                 
                 await MainActor.run {
@@ -398,26 +587,26 @@ struct AcceptedPatientCard: View {
     }
 }
 
-extension AcceptedPatientCard {
+extension ModernAcceptedPatientCard {
     private func loadPatientImage() async {
         let db = Firestore.firestore()
         do {
             // Primeiro tenta em 'pacientes'
-            let doc = try await db.collection("pacientes").document(patient.patientId).getDocument()
+            let doc = try await db.collection("pacientes").document(appointment.patientId).getDocument()
             var profileUrl: String?
             if let data = doc.data() {
                 profileUrl = data["profileImageURL"] as? String
             }
             if profileUrl == nil {
                 // fallback se existir outra coleção
-                let doc2 = try await db.collection("patients").document(patient.patientId).getDocument()
+                let doc2 = try await db.collection("patients").document(appointment.patientId).getDocument()
                 if let data2 = doc2.data() {
                     profileUrl = data2["profileImageURL"] as? String
                 }
             }
             guard let urlString = profileUrl else { return }
             let storage = Storage.storage()
-            let imageRef = storage.reference().child("profile_images/\(patient.patientId).jpg")
+            let imageRef = storage.reference().child("profile_images/\(appointment.patientId).jpg")
             do {
                 let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
                 if let image = UIImage(data: data) {
@@ -428,13 +617,36 @@ extension AcceptedPatientCard {
                 // Ignora e tenta baixar diretamente pela URL
             }
             if let url = URL(string: urlString) {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                if let image = UIImage(data: data) {
-                    await MainActor.run { self.patientImage = image }
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: url)
+                    if let image = UIImage(data: data) {
+                        await MainActor.run { self.patientImage = image }
+                    }
+                } catch {
+                    // Generate default avatar
+                    await generateDefaultAvatar()
+                }
+            } else {
+                await generateDefaultAvatar()
+            }
+        } catch {
+            await generateDefaultAvatar()
+        }
+    }
+    
+    private func generateDefaultAvatar() async {
+        let patientName = appointment.patientName.replacingOccurrences(of: " ", with: "+")
+        guard let defaultImageUrl = URL(string: "https://ui-avatars.com/api/?name=\(patientName)&size=200&background=28A745&color=fff&bold=true") else { return }
+        
+        do {
+            let (data, _) = try await URLSession.shared.data(from: defaultImageUrl)
+            if let defaultImage = UIImage(data: data) {
+                await MainActor.run {
+                    patientImage = defaultImage
                 }
             }
         } catch {
-            // silenciosamente falha e mantém placeholder
+            print("Erro ao gerar avatar padrão: \(error)")
         }
     }
 }

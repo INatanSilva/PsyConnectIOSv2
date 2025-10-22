@@ -142,13 +142,13 @@ struct ContentView: View {
                                     }
                                     .padding(.horizontal, 20)
                                 } else {
-                                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 16) {
-                                        ModernStatCard(title: "Pacientes Hoje", value: "\(doctorService.acceptedPatients.count)", icon: "person.2.fill", color: ColorTheme.primary)
-                                        ModernStatCard(title: "Total Pacientes", value: "\(doctorService.pendingRequests.count)", icon: "person.3.fill", color: ColorTheme.accent)
-                                        ModernStatCard(title: "Consultas Mês", value: "\(doctorService.acceptedPatients.count)", icon: "calendar.badge.clock", color: ColorTheme.secondary)
-                                        ModernStatCard(title: "Avaliação", value: "4.8", icon: "star.fill", color: .orange)
-                                    }
-                                    .padding(.horizontal, 20)
+                                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 2), spacing: 16) {
+                                    ModernStatCard(title: "Consultas Hoje", value: "\(doctorService.todayStats.totalAppointments)", icon: "calendar.badge.clock", color: ColorTheme.primary)
+                                    ModernStatCard(title: "Pendentes", value: "\(doctorService.todayStats.pendingAppointments)", icon: "clock.badge.questionmark", color: .orange)
+                                    ModernStatCard(title: "Concluídas", value: "\(doctorService.todayStats.completedAppointments)", icon: "checkmark.circle.fill", color: .green)
+                                    ModernStatCard(title: "Avaliação", value: doctorService.doctorProfile?.formattedRating ?? "N/A", icon: "star.fill", color: .yellow)
+                                }
+                                .padding(.horizontal, 20)
                                 }
                             }
                             
@@ -312,7 +312,7 @@ struct ContentView: View {
                                 } else {
                                     ScrollView(.horizontal, showsIndicators: false) {
                                         HStack(spacing: 16) {
-                                            ForEach(doctorService.acceptedPatients.prefix(3)) { appointment in
+                                            ForEach(doctorService.upcomingAppointments.prefix(3)) { appointment in
                                                 ModernAppointmentCard(appointment: appointment)
                                             }
                                         }
@@ -350,11 +350,11 @@ struct ContentView: View {
                 NavigationView {
                     List {
                         Section(header: Text("Consultas Agendadas")) {
-                            if doctorService.acceptedPatients.isEmpty {
+                            if doctorService.scheduledAppointments.isEmpty {
                                 Text("Nenhuma consulta agendada")
                                     .foregroundColor(.gray)
                             } else {
-                                ForEach(doctorService.acceptedPatients) { appointment in
+                                ForEach(doctorService.scheduledAppointments) { appointment in
                                     RealAppointmentCard(appointment: appointment)
                                 }
                             }
@@ -389,7 +389,6 @@ struct ContentView: View {
                 await loadProfileImage(from: currentUser)
                 await doctorService.deleteAllCancelledRequestsForTesting()
                 await doctorService.loadData()
-                doctorService.setupRealtimeListener()
             }
             .environmentObject(doctorService)
         }
@@ -517,7 +516,7 @@ struct ContentView: View {
     }
     
     struct ModernAppointmentCard: View {
-        let appointment: ConsultationRequest
+        let appointment: Appointment
         @State private var patientImage: UIImage?
         private let storage = Storage.storage()
         
@@ -549,16 +548,14 @@ struct ContentView: View {
                         .foregroundColor(ColorTheme.textPrimary)
                         .lineLimit(1)
                     
-                    if let time = appointment.time {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.caption)
-                                .foregroundColor(ColorTheme.primary)
-                            Text(time)
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .foregroundColor(ColorTheme.primary)
-                        }
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.primary)
+                        Text(appointment.scheduledTime)
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                            .foregroundColor(ColorTheme.primary)
                     }
                     
                     Text("Consulta Agendada")
@@ -581,7 +578,7 @@ struct ContentView: View {
         }
         
         private func fetchPatientImage() async {
-            // Same implementation as RealAppointmentCard
+            // Try Firebase Storage first
             let imageRef = storage.reference().child("profile_images/\(appointment.patientId).jpg")
             do {
                 let data = try await imageRef.data(maxSize: 5 * 1024 * 1024)
@@ -591,6 +588,7 @@ struct ContentView: View {
                 }
             } catch {}
             
+            // Try Firestore URL
             let db = Firestore.firestore()
             var urlString: String?
             do {
@@ -659,7 +657,7 @@ struct ContentView: View {
     }
     
     struct RealAppointmentCard: View {
-        let appointment: ConsultationRequest
+        let appointment: Appointment
         @State private var patientImage: UIImage?
         private let storage = Storage.storage()
         
@@ -695,15 +693,13 @@ struct ContentView: View {
                         .font(.subheadline)
                         .foregroundColor(ColorTheme.textSecondary)
                     
-                    if let date = appointment.date {
-                        HStack(spacing: 4) {
-                            Image(systemName: "calendar")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Text(date.formatted(date: .abbreviated, time: .omitted))
-                                .font(.caption)
-                                .foregroundColor(ColorTheme.textSecondary)
-                        }
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Text(appointment.scheduledDate.formatted(date: .abbreviated, time: .omitted))
+                            .font(.caption)
+                            .foregroundColor(ColorTheme.textSecondary)
                     }
                 }
                 
@@ -711,20 +707,18 @@ struct ContentView: View {
                 
                 // Horário
                 VStack(alignment: .trailing, spacing: 4) {
-                    if let time = appointment.time {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.caption)
-                                .foregroundColor(.blue)
-                            Text(time)
-                                .font(.headline)
-                                .fontWeight(.semibold)
-                                .foregroundColor(.blue)
-                        }
+                    HStack(spacing: 4) {
+                        Image(systemName: "clock")
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                        Text(appointment.scheduledTime)
+                            .font(.headline)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.blue)
                     }
                     
                     // Status Badge
-                    Text("Agendada")
+                    Text(appointment.status.displayName)
                         .font(.caption)
                         .fontWeight(.medium)
                         .padding(.horizontal, 8)

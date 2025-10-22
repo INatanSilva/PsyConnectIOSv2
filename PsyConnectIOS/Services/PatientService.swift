@@ -8,7 +8,7 @@ import UIKit
 class PatientService: ObservableObject {
     @Published var onlineDoctors: [Doctor] = []
     @Published var allDoctors: [Doctor] = []
-    @Published var appointments: [Appointment] = []
+    @Published var appointments: [PatientAppointment] = []
     @Published var promotedDoctors: [Doctor] = []
     private let db = Firestore.firestore()
     private let imageCache = ImageCacheManager.shared
@@ -218,7 +218,7 @@ func fetchPromotedDoctors() async throws {
             .order(by: "createdAt", descending: true)
             .getDocuments()
         
-        var appointments: [Appointment] = []
+        var appointments: [PatientAppointment] = []
         
         for document in snapshot.documents {
             let data = document.data()
@@ -227,7 +227,7 @@ func fetchPromotedDoctors() async throws {
                   let date = (data["date"] as? Timestamp)?.dateValue(),
                   let time = data["time"] as? String,
                   let statusString = data["status"] as? String,
-                  let status = AppointmentStatus(rawValue: statusString) else {
+                  let status = PatientAppointmentStatus(rawValue: statusString) else {
                 continue
             }
             
@@ -243,7 +243,7 @@ func fetchPromotedDoctors() async throws {
                 // Continue mesmo se não conseguir buscar os dados do doutor
             }
             
-            let appointment = Appointment(
+            let appointment = PatientAppointment(
                 id: document.documentID,
                 doctorId: doctorId,
                 doctorName: doctorName,
@@ -266,7 +266,7 @@ func fetchPromotedDoctors() async throws {
         // This could involve generating a meeting link or token
     }
     
-    func updateAppointmentStatus(appointmentId: String, status: AppointmentStatus) async throws {
+    func updateAppointmentStatus(appointmentId: String, status: PatientAppointmentStatus) async throws {
         try await db.collection("appointments").document(appointmentId).updateData([
             "status": status.rawValue,
             "updatedAt": Timestamp(date: Date())
